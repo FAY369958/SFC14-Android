@@ -121,12 +121,13 @@ object SportteryAnnouncementSource {
             requestMethod = "GET"
             connectTimeout = 10_000
             readTimeout = 15_000
-            instanceFollowRedirects = false
+            instanceFollowRedirects = true
             setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android 12) AppleWebKit/537.36 Chrome/120 Mobile Safari/537.36")
             setRequestProperty("Accept", "text/html,application/xhtml+xml")
         }
         try {
             val status = connection.responseCode
+            require(isOfficialUrl(connection.url.toString())) { "官方公告跳转到了非官方域名，已阻止读取" }
             require(status in 200..299) { "官方公告请求失败：HTTP $status" }
             return connection.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
         } finally {
