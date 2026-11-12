@@ -9,10 +9,9 @@ import org.junit.Test
 class OpenMatchdayCsvParserTest {
     @Test
     fun parsesQuotedNamesAndKeepsMissingScoresNull() {
-        val csv = """date,time,home,away,ft_home,ft_away
-2026-08-01,18:30,"Club, A","B ""United""",2,1
-2026-08-08,20:00,Alpha,Beta,,
-"""
+        val csv = "date,time,home,away,ft_home,ft_away\n" +
+            "2026-08-01,18:30,\"Club, A\",\"B \"\"United\"\"\",2,1\n" +
+            "2026-08-08,20:00,Alpha,Beta,,\n"
 
         val matches = OpenMatchdayCsvParser.parseResults(csv, "Test League", 2026)
 
@@ -36,12 +35,8 @@ class OpenMatchdayCsvParserTest {
 
     @Test(expected = IllegalArgumentException::class)
     fun rejectsUnclosedCsvQuotes() {
-        OpenMatchdayCsvParser.parseResults(
-            """date,time,home,away,ft_home,ft_away
-2026-08-01,12:00,"Alpha,Beta,1,0
-""",
-            "Test League",
-            2026
-        )
+        val csv = "date,time,home,away,ft_home,ft_away\n" +
+            "2026-08-01,12:00,\"Alpha,Beta,1,0\n"
+        OpenMatchdayCsvParser.parseResults(csv, "Test League", 2026)
     }
 }
