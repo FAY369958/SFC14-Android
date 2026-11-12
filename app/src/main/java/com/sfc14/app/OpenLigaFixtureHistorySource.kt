@@ -56,7 +56,7 @@ fun resolveScheduledFixture(
 ): OpenLigaMatch? {
     require(homeProviderName.isNotBlank() && awayProviderName.isNotBlank())
     val date = officialDate.trim().take(10)
-    require(date.matches(Regex("20\\\\d{2}-\\\\d{2}-\\\\d{2}"))) {
+    require(date.matches(Regex("20\\d{2}-\\d{2}-\\d{2}"))) {
         "官方比赛日期格式无效"
     }
     val home = homeProviderName.trim().lowercase()
@@ -68,7 +68,7 @@ fun resolveScheduledFixture(
     }
     return candidates.singleOrNull()?.takeIf {
         it.dateTime != null && it.dateTime.matches(
-            Regex("^20\\\\d{2}-\\\\d{2}-\\\\d{2}T\\\\d{2}:\\\\d{2}(:\\\\d{2})?.*$")
+            Regex("^20\\d{2}-\\d{2}-\\d{2}T\\d{2}:\\d{2}(:\\d{2})?.*$")
         )
     }
 }
