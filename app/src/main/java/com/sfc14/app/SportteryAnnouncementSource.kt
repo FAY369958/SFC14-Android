@@ -84,13 +84,16 @@ object SportteryAnnouncementSource {
         val rows = doc.select("tr")
         val result = linkedMapOf<Int, OfficialSfcFixture>()
         var currentCompetition = ""
+        var inTargetIssue = false
         for (row in rows) {
             val cells = row.select("th,td").map { it.text().trim() }
             if (cells.isEmpty()) continue
-            val rowText = cells.joinToString(" ")
-            if (rowText.contains("第${issue}期")) {
-                // header row, often contains the competition cell and match 1
+            val rowIssue = cells.firstNotNullOfOrNull { cell ->
+                issuePattern.find(cell)?.groupValues?.get(1)
             }
+            if (rowIssue != null) inTargetIssue = rowIssue == issue
+            if (!inTargetIssue) continue
+
             val numberIndex = cells.indexOfFirst { it.matches(Regex("^(1[0-4]|[1-9])$")) }
             if (numberIndex < 0 || numberIndex + 2 >= cells.size) {
                 cells.firstOrNull()?.takeIf { it.isNotBlank() }?.let { currentCompetition = it }
@@ -106,7 +109,8 @@ object SportteryAnnouncementSource {
             val competition = cells.take(numberIndex).lastOrNull()
                 ?.takeIf { it.isNotBlank() && it !in setOf("期号", "赛制", "序号", "主队", "客队") }
                 ?: currentCompetition
-            currentCompetition = competition\n            result[number] = OfficialSfcFixture(issue, number, competition, home, away, date)
+            currentCompetition = competition
+            result[number] = OfficialSfcFixture(issue, number, competition, home, away, date)
         }
         return result.values.toList()
     }
