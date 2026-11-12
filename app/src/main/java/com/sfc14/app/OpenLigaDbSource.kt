@@ -266,7 +266,7 @@ object OpenLigaDbSource {
     /**
      * Process-local TTL cache reduces repeated provider traffic. Retries are
      * limited to transient network failures and HTTP 429/5xx responses.
-     * This cache is not persistent across app restarts.
+     * An app-private disk cache is used as an offline fallback when configured.
      */
     private fun getJson(address: String, cacheTtlMs: Long): String {
         val now = System.currentTimeMillis()
@@ -306,8 +306,9 @@ object OpenLigaDbSource {
                 }
             } catch (e: IOException) {
                 lastError = e
-                if (attempt == MAX_ATTEMPTS - 1) throw e
-                Thread.sleep(500L shl attempt)
+                if (attempt < MAX_ATTEMPTS - 1) {
+                    Thread.sleep(500L shl attempt)
+                }
             } catch (e: InterruptedException) {
                 Thread.currentThread().interrupt()
                 throw IOException("OpenLigaDB 请求重试被中断", e)
