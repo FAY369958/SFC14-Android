@@ -80,7 +80,7 @@ object SportteryAnnouncementSource {
         if (directory == null) return
         runCatching {
             directory.mkdirs()
-            File(directory, "latest_sfc_issue.txt").writeText(issue + "\\n" + url, Charsets.UTF_8)
+            File(directory, "latest_sfc_issue.txt").writeText(issue + "\n" + url, Charsets.UTF_8)
             val temporary = File(directory, "latest_sfc_issue.html.tmp")
             temporary.writeText(html, Charsets.UTF_8)
             val target = File(directory, "latest_sfc_issue.html")
@@ -97,7 +97,7 @@ object SportteryAnnouncementSource {
         val issue = metadata.getOrNull(0)?.trim().orEmpty()
         val url = metadata.getOrNull(1)?.trim().orEmpty()
         val htmlFile = File(directory, "latest_sfc_issue.html")
-        if (!issue.matches(Regex("\\\\d{5}")) || !isOfficialUrl(url) ||
+        if (!issue.matches(Regex("\\d{5}")) || !isOfficialUrl(url) ||
             !htmlFile.isFile || htmlFile.length() == 0L
         ) return@runCatching null
         parse(htmlFile.readText(Charsets.UTF_8), issue, url)
