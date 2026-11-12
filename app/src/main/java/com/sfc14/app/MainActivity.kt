@@ -3,7 +3,7 @@ package com.sfc14.app
 import android.app.Activity
 import android.os.Bundle
 import android.graphics.Typeface
-import android.view.Gravity
+import android.view.Gravity\nimport android.view.View
 import android.view.ViewGroup
 import android.widget.*
 
