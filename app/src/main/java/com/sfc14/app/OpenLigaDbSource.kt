@@ -11,7 +11,21 @@ data class OpenLigaLeague(
     val season: Int
 )
 
-data class OpenLigaMatch(
+
+data class TeamHistorySummary(
+    val teamName: String,
+    val matches: Int,
+    val goalsForPerMatch: Double,
+    val goalsAgainstPerMatch: Double,
+    val wins: Int,
+    val draws: Int,
+    val losses: Int,
+    val sampleFrom: String?,
+    val sampleTo: String?
+)
+
+/** Pre-kickoff-only summary. Team matching is exact after trimming/case folding. */
+\ndata class OpenLigaMatch(
     val matchId: Int,
     val dateTime: String?,
     val leagueName: String?,
@@ -93,6 +107,67 @@ object OpenLigaDbSource {
                 )
             }
         }
+    }
+
+
+    /**
+     * Summarizes a team's most recent completed matches strictly before cutoffIso.
+     * cutoffIso must be an ISO-8601 timestamp comparable to provider matchDateTime.
+     * Returns null if the provider has fewer than minMatches usable records.
+     */
+    fun summarizeTeam(
+        matches: List<OpenLigaMatch>,
+        teamName: String,
+        cutoffIso: String,
+        maxMatches: Int = 10,
+        minMatches: Int = 5
+    ): TeamHistorySummary? {
+        require(teamName.isNotBlank())
+        require(cutoffIso.matches(Regex("20\\d{2}-\\d{2}-\\d{2}T.*")))
+        require(maxMatches >= minMatches && minMatches >= 1)
+
+        val key = teamName.trim().lowercase()
+        val history = matches.asSequence()
+            .filter { it.finished && it.homeGoals != null && it.awayGoals != null }
+            .filter { !it.dateTime.isNullOrBlank() && it.dateTime < cutoffIso }
+            .filter {
+                it.homeTeam.trim().lowercase() == key ||
+                    it.awayTeam.trim().lowercase() == key
+            }
+            .sortedByDescending { it.dateTime }
+            .take(maxMatches)
+            .toList()
+
+        if (history.size < minMatches) return null
+
+        var goalsFor = 0
+        var goalsAgainst = 0
+        var wins = 0
+        var draws = 0
+        var losses = 0
+        for (match in history) {
+            val isHome = match.homeTeam.trim().lowercase() == key
+            val scored = if (isHome) match.homeGoals!! else match.awayGoals!!
+            val conceded = if (isHome) match.awayGoals!! else match.homeGoals!!
+            goalsFor += scored
+            goalsAgainst += conceded
+            when {
+                scored > conceded -> wins++
+                scored == conceded -> draws++
+                else -> losses++
+            }
+        }
+        return TeamHistorySummary(
+            teamName = teamName,
+            matches = history.size,
+            goalsForPerMatch = goalsFor.toDouble() / history.size,
+            goalsAgainstPerMatch = goalsAgainst.toDouble() / history.size,
+            wins = wins,
+            draws = draws,
+            losses = losses,
+            sampleFrom = history.last().dateTime,
+            sampleTo = history.first().dateTime
+        )
     }
 
     private fun getJson(address: String): String {
