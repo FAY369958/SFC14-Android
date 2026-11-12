@@ -110,6 +110,9 @@ object SportteryAnnouncementSource {
                 ?.takeIf { it.isNotBlank() && it !in setOf("期号", "赛制", "序号", "主队", "客队") }
                 ?: currentCompetition
             currentCompetition = competition
+            require(!result.containsKey(number)) {
+                "第${issue}期出现重复场次编号：第${number}场，拒绝使用不完整或冲突的公告数据"
+            }
             result[number] = OfficialSfcFixture(issue, number, competition, home, away, date)
         }
         return result.values.toList()
