@@ -37,4 +37,25 @@ class SportteryAnnouncementSourceTest {
         val issue = SportteryAnnouncementSource.parse(html, "26165")
         assertEquals("新主队1", issue.fixtures.first().homeTeam)
     }
+    @Test
+    fun preservesOfficialKickoffTimeAsIsoTimestamp() {
+        assertEquals(
+            "2026-11-20T20:30:00",
+            SportteryAnnouncementSource.extractOfficialDateTime("2026年11月20日 20:30")
+        )
+    }
+
+    @Test
+    fun dateOnlyNoticeDoesNotInventKickoffTime() {
+        assertEquals(
+            "2026-11-20",
+            SportteryAnnouncementSource.extractOfficialDateTime("2026-11-20")
+        )
+    }
+
+    @Test
+    fun rejectsInvalidOfficialDate() {
+        assertEquals(null, SportteryAnnouncementSource.extractOfficialDateTime("2026-13-45 25:99"))
+    }
+
 }
