@@ -106,7 +106,7 @@ class MainActivity : Activity() {
         currentForecast = null
         Thread {
             try {
-                val issue = SportteryAnnouncementSource.fetchLatestIssue()
+                val issue = SportteryAnnouncementSource.fetchLatestIssue(File(cacheDir, "sfc14-data"))
                 val forecast = runCatching {
                     Sfc14AutomaticForecastService.analyze(issue, File(cacheDir, "sfc14-data"))
                 }.getOrNull()
