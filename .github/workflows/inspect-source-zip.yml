@@ -1,0 +1,55 @@
+name: Inspect uploaded source ZIP
+
+on:
+  push:
+    paths:
+      - 'sfc14_source.zip'
+      - '.github/workflows/inspect-source-zip.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: List archive contents
+        run: python3 - <<'PY'
+          import zipfile
+          p = "sfc14_source.zip"
+          with zipfile.ZipFile(p) as z:
+              bad = [n for n in z.namelist() if n.startswith("/") or ".." in n.split("/")]
+              if bad:
+                  raise SystemExit("Unsafe archive paths: " + repr(bad))
+              print("ZIP entries:", len(z.infolist()))
+              for info in z.infolist():
+                  print(f"{info.file_size:>10}  {info.filename}")
+          PY
+      - name: Extract source archive
+        run: |
+          python3 - <<'PY'
+          import zipfile
+          from pathlib import Path
+          root = Path("incoming-source").resolve()
+          root.mkdir(exist_ok=True)
+          with zipfile.ZipFile("sfc14_source.zip") as z:
+              for info in z.infolist():
+                  target = (root / info.filename).resolve()
+                  if root not in target.parents and target != root:
+                      raise SystemExit("Unsafe archive path: " + info.filename)
+                  if info.is_dir():
+                      target.mkdir(parents=True, exist_ok=True)
+                  else:
+                      target.parent.mkdir(parents=True, exist_ok=True)
+                      target.write_bytes(z.read(info))
+          print("Extracted safely to", root)
+          PY
+      - name: Upload extracted source for review
+        uses: actions/upload-artifact@v4
+        with:
+          name: sfc14-source-extracted
+          path: incoming-source/
+          if-no-files-found: error
