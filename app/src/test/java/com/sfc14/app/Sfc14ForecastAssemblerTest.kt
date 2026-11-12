@@ -52,4 +52,14 @@ class Sfc14ForecastAssemblerTest {
             Sfc14ForecastAssembler.assemble("26150", listOf(wrong) + (2..14).map(::input))
         }
     }
+    @Test
+    fun refusesFixturesFromAnotherIssue() {
+        val wrongIssue = input(1).copy(
+            fixture = input(1).fixture.copy(issue = "26149")
+        )
+        assertThrows(IllegalArgumentException::class.java) {
+            Sfc14ForecastAssembler.assemble("26150", listOf(wrongIssue) + (2..14).map(::input))
+        }
+    }
+
 }
