@@ -106,7 +106,7 @@ object SportteryAnnouncementSource {
             val competition = cells.take(numberIndex).lastOrNull()
                 ?.takeIf { it.isNotBlank() && it !in setOf("期号", "赛制", "序号", "主队", "客队") }
                 ?: currentCompetition
-            result[number] = OfficialSfcFixture(issue, number, competition, home, away, date)
+            currentCompetition = competition\n            result[number] = OfficialSfcFixture(issue, number, competition, home, away, date)
         }
         return result.values.toList()
     }
