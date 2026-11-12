@@ -39,4 +39,27 @@ class OpenMatchdayCsvParserTest {
             "2026-08-01,12:00,\"Alpha,Beta,1,0\n"
         OpenMatchdayCsvParser.parseResults(csv, "Test League", 2026)
     }
+    @Test
+    fun parsesCompetitionIndexAndSelectsSeasonCode() {
+        val index = """
+            |## Brazil
+            |- `BRA_1_serie-a`
+            |## England
+            |- `ENG_1_premier-league`
+            |## China
+            |- `CHN_1_super-league`
+            |""".trimMargin()
+
+        val competitions = OpenMatchdayCsvSource.parseCompetitionIndex(index)
+
+        assertEquals(
+            listOf(
+                OpenMatchdayCsvSource.CompetitionFile("BRA_1_serie-a", "2026"),
+                OpenMatchdayCsvSource.CompetitionFile("ENG_1_premier-league", "2627"),
+                OpenMatchdayCsvSource.CompetitionFile("CHN_1_super-league", "2026")
+            ),
+            competitions
+        )
+    }
+
 }
