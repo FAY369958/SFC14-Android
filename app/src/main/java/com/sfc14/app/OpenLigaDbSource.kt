@@ -25,7 +25,7 @@ data class TeamHistorySummary(
 )
 
 /** Pre-kickoff-only summary. Team matching is exact after trimming/case folding. */
-\ndata class OpenLigaMatch(
+data class OpenLigaMatch(
     val matchId: Int,
     val dateTime: String?,
     val leagueName: String?,
