@@ -7,6 +7,7 @@ import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
 import android.widget.*
+import java.io.File
 
 class MainActivity : Activity() {
     private lateinit var status: TextView
@@ -78,6 +79,7 @@ class MainActivity : Activity() {
         }
         root.addView(predictionStatus)
         setContentView(root)
+        OpenLigaDbSource.configurePersistentCache(File(cacheDir, "openligadb"))
 
         // Fetch automatically on every fresh launch; user may retry manually.
         loadLatestIssue()
