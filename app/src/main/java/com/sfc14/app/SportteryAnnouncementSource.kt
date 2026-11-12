@@ -17,7 +17,8 @@ data class OfficialSfcFixture(
 data class OfficialSfcIssue(
     val issue: String,
     val fixtures: List<OfficialSfcFixture>,
-    val sourceUrl: String
+    val sourceUrl: String,
+    val cached: Boolean = false
 ) {
     init {
         require(fixtures.size == 14) { "期次必须包含恰好14场，实际${fixtures.size}场" }
@@ -100,7 +101,7 @@ object SportteryAnnouncementSource {
         if (!issue.matches(Regex("\\d{5}")) || !isOfficialUrl(url) ||
             !htmlFile.isFile || htmlFile.length() == 0L
         ) return@runCatching null
-        parse(htmlFile.readText(Charsets.UTF_8), issue, url)
+        parse(htmlFile.readText(Charsets.UTF_8), issue, url).copy(cached = true)
     }.getOrNull()
 
     fun fetch(issue: String, articleUrl: String): OfficialSfcIssue {
