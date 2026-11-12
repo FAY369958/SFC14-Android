@@ -53,7 +53,8 @@ class DrawProbabilityCalibratorTest {
         val fit = DrawProbabilityCalibrator.fit(rows)
         val adjusted = DrawProbabilityCalibrator.apply(0.50, 0.20, 0.30, fit)
         // The function only returns probabilities; it has no round-level target.
-        assertEquals(1.0, adjusted.sum(), 1e-9)
-        assertTrue(adjusted.all { it in 0.0..1.0 })
+        val probabilities = listOf(adjusted.first, adjusted.second, adjusted.third)
+        assertEquals(1.0, probabilities.sum(), 1e-9)
+        assertTrue(probabilities.all { it in 0.0..1.0 })
     }
 }
