@@ -45,7 +45,29 @@ object Sfc14AutomaticForecastService {
         "中国足球超级联赛" to "Chinese Super League",
         "巴甲" to "Brasileirão Série A",
         "美职联" to "Major League Soccer",
-        "日职联" to "J1 League"
+        "日职联" to "J1 League",
+        "欧协联" to "UEFA Conference League",
+        "英冠" to "EFL Championship",
+        "英甲" to "EFL League One",
+        "英乙" to "EFL League Two",
+        "西乙" to "Segunda División",
+        "意乙" to "Serie B",
+        "法乙" to "Ligue 2",
+        "德乙" to "2. Bundesliga",
+        "比甲" to "Belgian Pro League",
+        "土超" to "Süper Lig",
+        "希腊超" to "Super League Greece",
+        "瑞士超" to "Swiss Super League",
+        "奥甲" to "Austrian Bundesliga",
+        "丹超" to "Danish Superliga",
+        "瑞典超" to "Allsvenskan",
+        "挪超" to "Eliteserien",
+        "罗甲" to "Liga I",
+        "俄超" to "Russian Premier Liga",
+        "波兰超" to "Ekstraklasa",
+        "阿甲" to "Liga Profesional",
+        "墨超" to "Liga MX",
+        "澳超" to "A-Leagues"
     )
 
     fun analyze(issue: OfficialSfcIssue, cacheDirectory: File): AutomaticSfc14Result {
@@ -139,14 +161,21 @@ object Sfc14AutomaticForecastService {
             }
         }
 
-        val selection = if (historyInputs.size == 14) {
+        val assembly = if (historyInputs.size == 14) {
             runCatching {
                 Sfc14ForecastAssembler.assemble(issue.issue, historyInputs).selection
-            }.getOrNull()
+            }
         } else null
+        val selection = assembly?.getOrNull()
 
         val completedResults = if (selection == null) {
-            results
+            val error = assembly?.exceptionOrNull()?.message
+            if (error.isNullOrBlank()) results
+            else results.map { item ->
+                if (item.forecast == null && item.detail == "赛程、球队和开赛前历史样本已匹配") {
+                    item.copy(detail = "模型计算失败：" + error)
+                } else item
+            }
         } else {
             val predictions = selection.all14.associateBy { it.matchNumber }
             results.map { result ->
