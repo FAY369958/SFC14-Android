@@ -26,7 +26,9 @@ object OpenMatchdayCsvSource {
 
     data class CompetitionFile(
         val folder: String,
-        val seasonCode: String
+        val seasonCode: String,
+        val leagueName: String = folder,
+        val country: String = ""
     )
 
     /**
@@ -36,16 +38,20 @@ object OpenMatchdayCsvSource {
      */
     fun parseCompetitionIndex(markdown: String): List<CompetitionFile> {
         val folderPattern = Regex("`([A-Z0-9]+_[A-Z0-9]+_[a-z0-9-]+)`")
-        return markdown.lineSequence()
-            .mapNotNull { line ->
-                val folder = folderPattern.find(line)?.groupValues?.getOrNull(1)
-                    ?: return@mapNotNull null
-                val country = folder.substringBefore('_')
-                val season = if (country in calendarYearCountries) "2026" else "2627"
-                CompetitionFile(folder, season)
-            }
-            .distinctBy { it.folder }
-            .toList()
+        return markdown.lineSequence().mapNotNull { line ->
+            val folder = folderPattern.find(line)?.groupValues?.getOrNull(1)
+                ?: return@mapNotNull null
+            val columns = line.split('|').map { it.trim() }
+            val leagueName = columns.getOrNull(2)
+                ?.takeIf { columns.size >= 6 && it.isNotBlank() }
+                ?: folder
+            val country = columns.getOrNull(3)
+                ?.takeIf { columns.size >= 6 && it.isNotBlank() }
+                .orEmpty()
+            val code = folder.substringBefore('_')
+            val season = if (code in calendarYearCountries) "2026" else "2627"
+            CompetitionFile(folder, season, leagueName, country)
+        }.distinctBy { it.folder }.toList()
     }
 
     /** Downloads and caches the public competition index for automatic discovery. */
