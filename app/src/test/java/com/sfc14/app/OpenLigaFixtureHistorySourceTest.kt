@@ -52,7 +52,7 @@ class OpenLigaFixtureHistorySourceTest {
 
     @Test
     fun refusesWrongDateOrReversedTeams() {
-        val resolved = OpenLigaFixtureHistorySource.resolveScheduledFixture(
+        val resolved = resolveScheduledFixture(
             listOf(
                 match(1, "2026-11-13T20:30:00"),
                 match(2, "2026-11-13T18:00:00", "Beta FC", "Alpha FC")
@@ -64,7 +64,7 @@ class OpenLigaFixtureHistorySourceTest {
 
     @Test
     fun refusesAmbiguousDuplicateProviderFixtures() {
-        val resolved = OpenLigaFixtureHistorySource.resolveScheduledFixture(
+        val resolved = resolveScheduledFixture(
             listOf(
                 match(1, "2026-11-13T20:30:00"),
                 match(2, "2026-11-13T20:30:00")
