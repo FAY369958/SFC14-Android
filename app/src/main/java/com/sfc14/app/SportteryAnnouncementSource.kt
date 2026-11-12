@@ -130,7 +130,7 @@ object SportteryAnnouncementSource {
         if (month !in 1..12 || day !in 1..31) return null
         val date = "$year-${month.toString().padStart(2, '0')}-${day.toString().padStart(2, '0')}"
         val time = match.groupValues.getOrNull(4).orEmpty()
-        return if (time.isNotBlank()) "$dateT$time:00" else date
+        return if (time.isNotBlank()) "${date}T$time:00" else date
     }
 
     private fun getHtml(address: String): String {
