@@ -48,7 +48,7 @@ class MainActivity : Activity() {
                 override fun onItemSelected(
                     parent: AdapterView<*>?, view: View?, position: Int, id: Long
                 ) {
-                    renderForecast()
+                    if (::forecastBox.isInitialized) renderForecast()
                 }
             }
         }
