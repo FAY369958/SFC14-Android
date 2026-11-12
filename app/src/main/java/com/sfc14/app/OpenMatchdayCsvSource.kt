@@ -14,8 +14,10 @@ import java.net.URL
  * this class never guesses team aliases.
  */
 object OpenMatchdayCsvSource {
-    private const val BASE_URL =
-        "https://raw.githubusercontent.com/oladeeayo/open-matchday/master/data"
+    private const val RAW_BASE_URL =
+        "https://raw.githubusercontent.com/oladeeayo/open-matchday/master"
+    private const val BASE_URL = "$RAW_BASE_URL/data"
+    private const val INDEX_URL = "$RAW_BASE_URL/LEAGUE_INDEX.md"
     private const val CONNECT_TIMEOUT_MS = 10_000
     private const val READ_TIMEOUT_MS = 20_000
     private const val MAX_ATTEMPTS = 3
@@ -44,6 +46,29 @@ object OpenMatchdayCsvSource {
             }
             .distinctBy { it.folder }
             .toList()
+    }
+
+    /** Downloads and caches the public competition index for automatic discovery. */
+    fun fetchCompetitionIndex(cacheDirectory: File): List<CompetitionFile> {
+        val cacheFile = File(cacheDirectory, "open_matchday_league_index.md")
+        val markdown = try {
+            download(INDEX_URL).also { body ->
+                cacheDirectory.mkdirs()
+                val temporary = File(cacheDirectory, cacheFile.name + ".tmp")
+                temporary.writeText(body, Charsets.UTF_8)
+                if (!temporary.renameTo(cacheFile)) {
+                    temporary.copyTo(cacheFile, overwrite = true)
+                    temporary.delete()
+                }
+            }
+        } catch (error: Exception) {
+            if (cacheFile.isFile && cacheFile.length() > 0L) {
+                cacheFile.readText(Charsets.UTF_8)
+            } else {
+                throw IOException("免费赛事目录获取失败，且没有可用离线缓存", error)
+            }
+        }
+        return parseCompetitionIndex(markdown)
     }
 
     /**
@@ -86,8 +111,9 @@ object OpenMatchdayCsvSource {
         }
 
         val leagueLabel = "$folder ($seasonCode)"
-        val year = if (seasonCode == "2627") 2026 else 2026
-        return OpenMatchdayCsvParser.parseResults(csv, leagueLabel, year)
+        // Both supported codes currently start in calendar year 2026.
+        val seasonStartYear = 2026
+        return OpenMatchdayCsvParser.parseResults(csv, leagueLabel, seasonStartYear)
     }
 
     private fun download(address: String): String {
