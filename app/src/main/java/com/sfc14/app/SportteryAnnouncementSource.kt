@@ -3,6 +3,7 @@ package com.sfc14.app
 import org.jsoup.Jsoup
 import java.net.HttpURLConnection
 import java.net.URL
+import java.io.File
 
 data class OfficialSfcFixture(
     val issue: String,
@@ -32,7 +33,16 @@ object SportteryAnnouncementSource {
     private val datePattern = Regex("(20\\d{2})[-年/](\\d{1,2})[-月/](\\d{1,2})日?(?:\\s*(\\d{1,2}:\\d{2}))?")
 
     /** Discovers the newest announcement from the official traditional-football notice index. */
-    fun fetchLatestIssue(): OfficialSfcIssue {
+    fun fetchLatestIssue(cacheDirectory: File? = null): OfficialSfcIssue {
+        return try {
+            fetchLatestIssueOnline(cacheDirectory)
+        } catch (error: Exception) {
+            val cached = cacheDirectory?.let { readCachedIssue(it) }
+            cached ?: throw error
+        }
+    }
+
+    private fun fetchLatestIssueOnline(cacheDirectory: File?): OfficialSfcIssue {
         val index = getHtml(INDEX_URL)
         val doc = Jsoup.parse(index, INDEX_URL)
         val candidates = doc.select("a[href]").mapNotNull { a ->
@@ -50,7 +60,9 @@ object SportteryAnnouncementSource {
                     .map { it.groupValues[1] }.distinct().toList()
                 for (issue in issues) {
                     try {
-                        return parse(html, issue, articleUrl)
+                        val parsed = parse(html, issue, articleUrl)
+                        cacheIssue(cacheDirectory, issue, articleUrl, html)
+                        return parsed
                     } catch (e: Exception) {
                         lastError = e
                     }
@@ -59,8 +71,37 @@ object SportteryAnnouncementSource {
                 lastError = e
             }
         }
-        throw IllegalStateException("已访问官方公告列表，但没有解析出完整14场：${lastError?.message ?: "未知原因"}")
+        throw IllegalStateException(
+            "已访问官方公告列表，但没有解析出完整14场：${lastError?.message ?: "未知原因"}"
+        )
     }
+
+    private fun cacheIssue(directory: File?, issue: String, url: String, html: String) {
+        if (directory == null) return
+        runCatching {
+            directory.mkdirs()
+            File(directory, "latest_sfc_issue.txt").writeText(issue + "\\n" + url, Charsets.UTF_8)
+            val temporary = File(directory, "latest_sfc_issue.html.tmp")
+            temporary.writeText(html, Charsets.UTF_8)
+            val target = File(directory, "latest_sfc_issue.html")
+            if (!temporary.renameTo(target)) {
+                temporary.copyTo(target, overwrite = true)
+                temporary.delete()
+            }
+        }
+    }
+
+    private fun readCachedIssue(directory: File): OfficialSfcIssue? = runCatching {
+        val metadata = File(directory, "latest_sfc_issue.txt")
+            .takeIf { it.isFile }?.readLines(Charsets.UTF_8) ?: return@runCatching null
+        val issue = metadata.getOrNull(0)?.trim().orEmpty()
+        val url = metadata.getOrNull(1)?.trim().orEmpty()
+        val htmlFile = File(directory, "latest_sfc_issue.html")
+        if (!issue.matches(Regex("\\\\d{5}")) || !isOfficialUrl(url) ||
+            !htmlFile.isFile || htmlFile.length() == 0L
+        ) return@runCatching null
+        parse(htmlFile.readText(Charsets.UTF_8), issue, url)
+    }.getOrNull()
 
     fun fetch(issue: String, articleUrl: String): OfficialSfcIssue {
         require(issue.matches(Regex("\\d{5}"))) { "期号必须是5位数字" }
