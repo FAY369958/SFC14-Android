@@ -263,7 +263,7 @@ object OpenLigaDbSource {
                     return body
                 }
                 val message = "OpenLigaDB 请求失败：HTTP $code"
-                if (code !in listOf(429, 500, 502, 503, 504)) throw IOException(message)
+                if (code !in listOf(429, 500, 502, 503, 504)) throw IllegalStateException(message)
                 lastError = IOException(message)
                 if (attempt < MAX_ATTEMPTS - 1) {
                     val retryAfter = connection.getHeaderField("Retry-After")?.toLongOrNull()?.coerceIn(0, 4) ?: 0L
