@@ -114,7 +114,7 @@ class MainActivity : Activity() {
                     currentIssue = issue
                     currentForecast = forecast
                     renderIssue(issue)
-                    status.text = "官方赛程获取成功：第" + issue.issue + "期，14场完整。"
+                    status.text = if (issue.cached) "当前离线显示本地缓存的第" + issue.issue + "期赛程。" else "官方赛程获取成功：第" + issue.issue + "期，14场完整。"
                     if (forecast == null) {
                         predictionStatus.text = "自动数据分析失败；请检查网络后重试。"
                     } else if (forecast.ready) {
