@@ -26,6 +26,9 @@ object Sfc14ForecastAssembler {
     ): ForecastedSfc14Issue {
         require(issue.isNotBlank())
         require(histories.size == 14) { "必须为本期14场全部取得赛前历史数据" }
+        require(histories.all { it.fixture.issue == issue }) {
+            "比赛公告期号与预测期号不一致，拒绝混用不同期次"
+        }
         val numbers = histories.map { it.fixture.number }
         require(numbers.sorted() == (1..14).toList()) {
             "历史数据必须对应本期完整且不重复的1至14场"
