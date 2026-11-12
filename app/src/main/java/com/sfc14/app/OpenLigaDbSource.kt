@@ -1,7 +1,6 @@
 package com.sfc14.app
 
 import org.json.JSONArray
-import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
 
@@ -11,6 +10,13 @@ data class OpenLigaLeague(
     val season: Int
 )
 
+
+data class OpenLigaTeam(
+    val id: Int,
+    val name: String,
+    val shortName: String?,
+    val teamGroupName: String?
+)
 
 data class TeamHistorySummary(
     val teamName: String,
@@ -65,6 +71,45 @@ object OpenLigaDbSource {
                 }
             }
         }.distinctBy { Triple(it.shortcut, it.season, it.name) }
+    }
+
+    /** Returns the provider's authoritative team catalogue for one league season. */
+    fun fetchAvailableTeams(leagueShortcut: String, season: Int): List<OpenLigaTeam> {
+        require(leagueShortcut.matches(Regex("[A-Za-z0-9_-]{1,20}"))) {
+            "联赛代码格式无效"
+        }
+        require(season in 1990..2100) { "赛季年份无效" }
+        val array = JSONArray(getJson("$BASE/getavailableteams/$leagueShortcut/$season"))
+        return buildList {
+            for (i in 0 until array.length()) {
+                val item = array.optJSONObject(i) ?: continue
+                val id = item.optInt("teamId", -1)
+                val name = item.optString("teamName").trim()
+                if (id >= 0 && name.isNotBlank()) {
+                    add(
+                        OpenLigaTeam(
+                            id = id,
+                            name = name,
+                            shortName = item.optString("shortName")
+                                .takeIf { it.isNotBlank() && it != "null" },
+                            teamGroupName = item.optString("teamGroupName")
+                                .takeIf { it.isNotBlank() && it != "null" }
+                        )
+                    )
+                }
+            }
+        }.distinctBy { it.id }
+    }
+
+    /** Exact-only resolver; returns null instead of guessing on ambiguous names. */
+    fun resolveExactTeam(teams: List<OpenLigaTeam>, sourceName: String): OpenLigaTeam? {
+        val key = sourceName.trim().lowercase()
+        if (key.isBlank()) return null
+        val matches = teams.filter {
+            it.name.trim().lowercase() == key ||
+                it.shortName?.trim()?.lowercase() == key
+        }.distinctBy { it.id }
+        return matches.singleOrNull()
     }
 
     fun fetchSeasonMatches(leagueShortcut: String, season: Int): List<OpenLigaMatch> {
