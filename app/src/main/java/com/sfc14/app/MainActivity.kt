@@ -7,14 +7,18 @@ import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
 import android.widget.*
+import java.io.File
 
 class MainActivity : Activity() {
     private lateinit var status: TextView
     private lateinit var issueText: TextView
     private lateinit var fixturesBox: LinearLayout
+    private lateinit var forecastBox: LinearLayout
+    private lateinit var predictionStatus: TextView
     private lateinit var refreshButton: Button
     private lateinit var modeSpinner: Spinner
     private var currentIssue: OfficialSfcIssue? = null
+    private var currentForecast: AutomaticSfc14Result? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -39,6 +43,14 @@ class MainActivity : Activity() {
                 android.R.layout.simple_spinner_dropdown_item,
                 listOf("胜负彩14场单选（2元）", "任选9单选（2元）")
             )
+            onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
+                override fun onNothingSelected(parent: AdapterView<*>?) = Unit
+                override fun onItemSelected(
+                    parent: AdapterView<*>?, view: View?, position: Int, id: Long
+                ) {
+                    if (::forecastBox.isInitialized) renderForecast()
+                }
+            }
         }
         root.addView(modeSpinner)
 
@@ -63,21 +75,24 @@ class MainActivity : Activity() {
         root.addView(issueText)
 
         val scroll = ScrollView(this)
-        fixturesBox = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-        }
-        scroll.addView(fixturesBox)
+        val content = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        fixturesBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        forecastBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        content.addView(fixturesBox)
+        content.addView(forecastBox)
+        scroll.addView(content)
         root.addView(scroll, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f
         ))
 
-        val predictionStatus = TextView(this).apply {
+        predictionStatus = TextView(this).apply {
             textSize = 13f
             setPadding(0, 10, 0, 0)
-            text = "预测引擎状态：等待免费球队历史数据接入。当前不会编造概率或输出假预测。"
+            text = "预测状态：等待自动获取赛程和免费历史数据。"
         }
         root.addView(predictionStatus)
         setContentView(root)
+        OpenLigaDbSource.configurePersistentCache(File(cacheDir, "openligadb"))
 
         // Fetch automatically on every fresh launch; user may retry manually.
         loadLatestIssue()
@@ -87,28 +102,103 @@ class MainActivity : Activity() {
         refreshButton.isEnabled = false
         refreshButton.text = "正在读取官方公告…"
         status.text = "正在连接中国竞彩网，自动查找最新传统足彩期次。"
+        predictionStatus.text = "正在自动下载免费赛事数据并计算赛前概率。"
+        currentForecast = null
         Thread {
             try {
-                val issue = SportteryAnnouncementSource.fetchLatestIssue()
+                val issue = SportteryAnnouncementSource.fetchLatestIssue(File(cacheDir, "sfc14-data"))
+                val forecast = runCatching {
+                    Sfc14AutomaticForecastService.analyze(issue, File(cacheDir, "sfc14-data"))
+                }.getOrNull()
                 runOnUiThread {
                     currentIssue = issue
+                    currentForecast = forecast
                     renderIssue(issue)
-                    status.text = "官方赛程获取成功：14场完整，来源为中国竞彩网公告。"
-                    refreshButton.text = "重新获取最新一期"
+                    status.text = if (issue.cached) "当前离线显示本地缓存的第" + issue.issue + "期赛程。" else "官方赛程获取成功：第" + issue.issue + "期，14场完整。"
+                    if (forecast == null) {
+                        predictionStatus.text = "自动数据分析失败；请检查网络后重试。"
+                    } else if (forecast.ready) {
+                        predictionStatus.text = "自动预测完成：14场概率已计算，任选9已生成。"
+                    } else {
+                        predictionStatus.text = "历史数据暂未覆盖全部14场，未生成不完整投注单。"
+                    }
+                    renderForecast()
+                    refreshButton.text = "重新自动获取并预测"
                     refreshButton.isEnabled = true
                 }
             } catch (e: Exception) {
                 runOnUiThread {
                     currentIssue = null
+                    currentForecast = null
                     issueText.text = ""
                     fixturesBox.removeAllViews()
-                    status.text = "自动获取失败：${e.message ?: "网络或公告格式异常"}\n请稍后重试；不会用其他竞彩比赛冒充传统足彩。"
+                    forecastBox.removeAllViews()
+                    predictionStatus.text = "没有生成预测。"
+                    status.text = "自动获取失败：" + (e.message ?: "网络或公告格式异常") + "\n请稍后重试；不会用其他竞彩比赛冒充传统足彩。"
                     refreshButton.text = "重新获取官方赛程"
                     refreshButton.isEnabled = true
                 }
             }
         }.start()
     }
+
+
+    private fun renderForecast() {
+        forecastBox.removeAllViews()
+        val result = currentForecast ?: return
+        val selection = result.selection
+        if (selection == null) {
+            forecastBox.addView(TextView(this).apply {
+                text = "数据核对结果"
+                textSize = 18f
+                setTypeface(null, Typeface.BOLD)
+                setPadding(8, 16, 8, 8)
+            })
+            result.fixtures.forEach { item ->
+                forecastBox.addView(TextView(this).apply {
+                    text = item.fixture.number.toString() + ". " +
+                        item.fixture.homeTeam + " - " + item.fixture.awayTeam + "\n" + item.detail
+                    textSize = 13f
+                    setPadding(8, 8, 8, 8)
+                })
+            }
+            return
+        }
+        val isNine = modeSpinner.selectedItemPosition == 1
+        val picks = if (isNine) selection.best9 else selection.all14
+        forecastBox.addView(TextView(this).apply {
+            text = if (isNine) "任选9单选方案（固定2元）" else "胜负彩14场单选方案（固定2元）"
+            textSize = 18f
+            setTypeface(null, Typeface.BOLD)
+            setPadding(8, 16, 8, 8)
+        })
+        picks.forEach { pick ->
+            val forecast = pick.forecast
+            val best = when (forecast.bestPick) {
+                "3" -> "主胜"
+                "1" -> "平局"
+                else -> "客胜"
+            }
+            forecastBox.addView(TextView(this).apply {
+                text = pick.matchNumber.toString() + ". " + pick.homeTeam + " - " + pick.awayTeam +
+                    "\n主胜 " + percent(forecast.homeWin) +
+                    "   平局 " + percent(forecast.draw) +
+                    "   客胜 " + percent(forecast.awayWin) +
+                    "\n单选：" + best
+                textSize = 14f
+                setPadding(8, 10, 8, 10)
+            })
+        }
+        forecastBox.addView(TextView(this).apply {
+            text = "数据来源：" + result.dataSource +
+                "\n模型为统计估计，不保证中奖；所有场次均为单选。"
+            textSize = 12f
+            setPadding(8, 12, 8, 16)
+        })
+    }
+
+    private fun percent(value: Double): String =
+        String.format(java.util.Locale.US, "%.1f%%", value * 100.0)
 
     private fun renderIssue(issue: OfficialSfcIssue) {
         issueText.text = "传统足彩第${issue.issue}期"

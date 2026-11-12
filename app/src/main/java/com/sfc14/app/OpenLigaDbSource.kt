@@ -5,6 +5,8 @@ import java.net.HttpURLConnection
 import java.net.URL
 import java.io.IOException
 import java.util.concurrent.ConcurrentHashMap
+import java.io.File
+import java.security.MessageDigest
 
 data class OpenLigaLeague(
     val name: String,
@@ -67,6 +69,34 @@ object OpenLigaDbSource {
 
     private data class CachedJson(val savedAtMs: Long, val body: String)
     private val responseCache = ConcurrentHashMap<String, CachedJson>()
+    @Volatile private var persistentCacheDirectory: File? = null
+
+    /** Enables an app-private disk cache that survives process death. */
+    fun configurePersistentCache(directory: File) {
+        directory.mkdirs()
+        require(directory.isDirectory) { "无法创建历史数据缓存目录" }
+        persistentCacheDirectory = directory
+    }
+
+    private fun diskCacheFile(address: String): File? {
+        val directory = persistentCacheDirectory ?: return null
+        val digest = MessageDigest.getInstance("SHA-256")
+            .digest(address.toByteArray(Charsets.UTF_8))
+            .joinToString("") { "%02x".format(it) }
+        return File(directory, "openligadb_$digest.json")
+    }
+
+    private fun writeDiskCache(file: File?, body: String) {
+        if (file == null) return
+        runCatching {
+            val temporary = File(file.parentFile, file.name + ".tmp")
+            temporary.writeText(body, Charsets.UTF_8)
+            if (!temporary.renameTo(file)) {
+                temporary.copyTo(file, overwrite = true)
+                temporary.delete()
+            }
+        }
+    }
 
     fun fetchAvailableLeagues(): List<OpenLigaLeague> {
         val array = JSONArray(getJson("$BASE/getavailableleagues", LEAGUE_CACHE_MS))
@@ -236,7 +266,7 @@ object OpenLigaDbSource {
     /**
      * Process-local TTL cache reduces repeated provider traffic. Retries are
      * limited to transient network failures and HTTP 429/5xx responses.
-     * This cache is not persistent across app restarts.
+     * An app-private disk cache is used as an offline fallback when configured.
      */
     private fun getJson(address: String, cacheTtlMs: Long): String {
         val now = System.currentTimeMillis()
@@ -244,6 +274,9 @@ object OpenLigaDbSource {
             if (now - cached.savedAtMs < cacheTtlMs) return cached.body
             responseCache.remove(address, cached)
         }
+        val diskFile = diskCacheFile(address)
+        val staleDiskBody = diskFile?.takeIf { it.isFile && it.length() > 0L }
+            ?.let { runCatching { it.readText(Charsets.UTF_8) }.getOrNull() }
 
         var lastError: Exception? = null
         for (attempt in 0 until MAX_ATTEMPTS) {
@@ -260,6 +293,7 @@ object OpenLigaDbSource {
                 if (code in 200..299) {
                     val body = connection.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
                     responseCache[address] = CachedJson(System.currentTimeMillis(), body)
+                    writeDiskCache(diskFile, body)
                     return body
                 }
                 val message = "OpenLigaDB 请求失败：HTTP $code"
@@ -272,14 +306,19 @@ object OpenLigaDbSource {
                 }
             } catch (e: IOException) {
                 lastError = e
-                if (attempt == MAX_ATTEMPTS - 1) throw e
-                Thread.sleep(500L shl attempt)
+                if (attempt < MAX_ATTEMPTS - 1) {
+                    Thread.sleep(500L shl attempt)
+                }
             } catch (e: InterruptedException) {
                 Thread.currentThread().interrupt()
                 throw IOException("OpenLigaDB 请求重试被中断", e)
             } finally {
                 connection.disconnect()
             }
+        }
+        if (!staleDiskBody.isNullOrBlank()) {
+            responseCache[address] = CachedJson(0L, staleDiskBody)
+            return staleDiskBody
         }
         throw IOException("OpenLigaDB 多次请求失败", lastError)
     }
