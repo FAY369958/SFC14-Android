@@ -41,7 +41,7 @@ class OpenMatchdayCsvParserTest {
     }
     @Test
     fun parsesOfficialIndexTableLeagueAndCountryMetadata() {
-        val index = "| `ENG_1_premier-league` | Premier League | England | ESPN | yes | full season |\\n" +
+        val index = "| `ENG_1_premier-league` | Premier League | England | ESPN | yes | full season |\n" +
             "| `CHN_1_super-league` | Chinese Super League | China | ESPN | no | current round |"
 
         val competitions = OpenMatchdayCsvSource.parseCompetitionIndex(index)
