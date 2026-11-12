@@ -29,7 +29,7 @@ data class OfficialSfcIssue(
 object SportteryAnnouncementSource {
     private const val INDEX_URL = "https://www.sporttery.cn/ctzc/zcgg/"
     private val issuePattern = Regex("第\\s*(\\d{5})\\s*期")
-    private val datePattern = Regex("20\\d{2}[-年/]\\d{1,2}[-月/]\\d{1,2}日?")
+    private val datePattern = Regex("(20\\d{2})[-年/](\\d{1,2})[-月/](\\d{1,2})日?(?:\\s*(\\d{1,2}:\\d{2}))?")
 
     /** Discovers the newest announcement from the official traditional-football notice index. */
     fun fetchLatestIssue(): OfficialSfcIssue {
@@ -104,7 +104,7 @@ object SportteryAnnouncementSource {
             val away = cells.getOrNull(numberIndex + 2).orEmpty()
             val dateCell = cells.drop(numberIndex + 3).firstOrNull { datePattern.containsMatchIn(it) }
                 ?: cells.firstOrNull { datePattern.containsMatchIn(it) }
-            val date = dateCell?.let { datePattern.find(it)?.value } ?: continue
+            val date = dateCell?.let { extractOfficialDateTime(it) } ?: continue
             if (home.isBlank() || away.isBlank() || home == away) continue
             val competition = cells.take(numberIndex).lastOrNull()
                 ?.takeIf { it.isNotBlank() && it !in setOf("期号", "赛制", "序号", "主队", "客队") }
@@ -116,6 +116,21 @@ object SportteryAnnouncementSource {
             result[number] = OfficialSfcFixture(issue, number, competition, home, away, date)
         }
         return result.values.toList()
+    }
+
+    /**
+     * Preserves a kickoff time when the official notice publishes one.
+     * Date-only rows stay date-only and are never promoted to a fake timestamp.
+     */
+    internal fun extractOfficialDateTime(cell: String): String? {
+        val match = datePattern.find(cell) ?: return null
+        val year = match.groupValues[1]
+        val month = match.groupValues[2].toIntOrNull() ?: return null
+        val day = match.groupValues[3].toIntOrNull() ?: return null
+        if (month !in 1..12 || day !in 1..31) return null
+        val date = "$year-${month.toString().padStart(2, '0')}-${day.toString().padStart(2, '0')}"
+        val time = match.groupValues.getOrNull(4).orEmpty()
+        return if (time.isNotBlank()) "$dateT$time:00" else date
     }
 
     private fun getHtml(address: String): String {
