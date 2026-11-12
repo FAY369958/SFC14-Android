@@ -71,7 +71,7 @@ object OpenLigaDbSource {
                     val result = results.optJSONObject(j) ?: continue
                     // OpenLigaDB resultTypeID=2 denotes the full-time result.
                     if (result.optInt("resultTypeID", -1) == 2) {
-                        homeGoals = result.optInt(" pointsTeam1", result.optInt("pointsTeam1", -1))
+                        homeGoals = result.optInt("pointsTeam1", -1)
                             .takeIf { it >= 0 }
                         awayGoals = result.optInt("pointsTeam2", -1).takeIf { it >= 0 }
                     }
