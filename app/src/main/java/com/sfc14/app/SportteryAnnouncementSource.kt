@@ -20,77 +20,118 @@ data class OfficialSfcIssue(
 ) {
     init {
         require(fixtures.size == 14) { "期次必须包含恰好14场，实际${fixtures.size}场" }
-        require(fixtures.map { it.number }.sorted() == (1..14).toList()) {
-            "场次序号不完整或重复"
-        }
+        require(fixtures.map { it.number }.sorted() == (1..14).toList()) { "场次序号不完整或重复" }
         require(fixtures.all { it.issue == issue })
     }
 }
 
-/** Call fetch() from a worker thread, never from Android's main thread. */
+/** Free official announcement reader. All network calls must run off the UI thread. */
 object SportteryAnnouncementSource {
+    private const val INDEX_URL = "https://www.sporttery.cn/ctzc/zcgg/"
     private val issuePattern = Regex("第\\s*(\\d{5})\\s*期")
-    private val datePattern = Regex("20\\d{2}-\\d{2}-\\d{2}")
+    private val datePattern = Regex("20\\d{2}[-年/]\\d{1,2}[-月/]\\d{1,2}日?")
+
+    /** Discovers the newest announcement from the official traditional-football notice index. */
+    fun fetchLatestIssue(): OfficialSfcIssue {
+        val index = getHtml(INDEX_URL)
+        val doc = Jsoup.parse(index, INDEX_URL)
+        val candidates = doc.select("a[href]").mapNotNull { a ->
+            val title = a.text().trim()
+            val href = a.absUrl("href")
+            if (title.contains("竞猜场次安排") && isOfficialUrl(href)) href else null
+        }.distinct().take(12)
+        require(candidates.isNotEmpty()) { "官方公告列表暂时无法读取或页面结构已变化" }
+
+        var lastError: Exception? = null
+        for (articleUrl in candidates) {
+            try {
+                val html = getHtml(articleUrl)
+                val issues = issuePattern.findAll(Jsoup.parse(html).text())
+                    .map { it.groupValues[1] }.distinct().toList()
+                for (issue in issues) {
+                    try {
+                        return parse(html, issue, articleUrl)
+                    } catch (e: Exception) {
+                        lastError = e
+                    }
+                }
+            } catch (e: Exception) {
+                lastError = e
+            }
+        }
+        throw IllegalStateException("已访问官方公告列表，但没有解析出完整14场：${lastError?.message ?: "未知原因"}")
+    }
 
     fun fetch(issue: String, articleUrl: String): OfficialSfcIssue {
         require(issue.matches(Regex("\\d{5}"))) { "期号必须是5位数字" }
-        val url = URL(articleUrl)
-        require(url.protocol == "https" && (url.host == "sporttery.cn" || url.host.endsWith(".sporttery.cn"))) {
-            "只允许访问中国竞彩网官方域名"
+        require(isOfficialUrl(articleUrl)) { "只允许访问中国竞彩网官方域名" }
+        return parse(getHtml(articleUrl), issue, articleUrl)
+    }
+
+    fun parse(html: String, issue: String, sourceUrl: String = ""): OfficialSfcIssue {
+        require(issue.matches(Regex("\\d{5}"))) { "期号必须是5位数字" }
+        val doc = Jsoup.parse(html)
+        // Parse the whole article table: the same issue number may appear in
+        // both the attachment heading and the first table row.
+        val parsed = parseRows(doc, issue)
+        if (parsed.size != 14 || parsed.map { it.number }.toSet().size != 14) {
+            throw IllegalArgumentException("第${issue}期未能解析出完整14场，实际识别${parsed.size}场")
         }
-        val connection = (url.openConnection() as HttpURLConnection).apply {
+        return OfficialSfcIssue(issue, parsed.sortedBy { it.number }, sourceUrl)
+    }
+
+    private fun parseRows(doc: org.jsoup.nodes.Document, issue: String): List<OfficialSfcFixture> {
+        val rows = doc.select("tr")
+        val result = linkedMapOf<Int, OfficialSfcFixture>()
+        var currentCompetition = ""
+        for (row in rows) {
+            val cells = row.select("th,td").map { it.text().trim() }
+            if (cells.isEmpty()) continue
+            val rowText = cells.joinToString(" ")
+            if (rowText.contains("第${issue}期")) {
+                // header row, often contains the competition cell and match 1
+            }
+            val numberIndex = cells.indexOfFirst { it.matches(Regex("^(1[0-4]|[1-9])$")) }
+            if (numberIndex < 0 || numberIndex + 2 >= cells.size) {
+                cells.firstOrNull()?.takeIf { it.isNotBlank() }?.let { currentCompetition = it }
+                continue
+            }
+            val number = cells[numberIndex].toIntOrNull() ?: continue
+            val home = cells.getOrNull(numberIndex + 1).orEmpty()
+            val away = cells.getOrNull(numberIndex + 2).orEmpty()
+            val dateCell = cells.drop(numberIndex + 3).firstOrNull { datePattern.containsMatchIn(it) }
+                ?: cells.firstOrNull { datePattern.containsMatchIn(it) }
+            val date = dateCell?.let { datePattern.find(it)?.value } ?: continue
+            if (home.isBlank() || away.isBlank() || home == away) continue
+            val competition = cells.take(numberIndex).lastOrNull()
+                ?.takeIf { it.isNotBlank() && it !in setOf("期号", "赛制", "序号", "主队", "客队") }
+                ?: currentCompetition
+            result[number] = OfficialSfcFixture(issue, number, competition, home, away, date)
+        }
+        return result.values.toList()
+    }
+
+    private fun getHtml(address: String): String {
+        require(isOfficialUrl(address)) { "非官方域名" }
+        val connection = (URL(address).openConnection() as HttpURLConnection).apply {
             requestMethod = "GET"
-            connectTimeout = 12_000
+            connectTimeout = 10_000
             readTimeout = 15_000
-            setRequestProperty("User-Agent", "SFC14-Android/1.0 (official announcement reader)")
+            instanceFollowRedirects = false
+            setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android 12) AppleWebKit/537.36 Chrome/120 Mobile Safari/537.36")
             setRequestProperty("Accept", "text/html,application/xhtml+xml")
         }
         try {
             val status = connection.responseCode
             require(status in 200..299) { "官方公告请求失败：HTTP $status" }
-            val html = connection.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
-            return parse(html, issue, articleUrl)
+            return connection.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
         } finally {
             connection.disconnect()
         }
     }
 
-    fun parse(html: String, issue: String, sourceUrl: String = ""): OfficialSfcIssue {
-        require(issue.matches(Regex("\\d{5}"))) { "期号必须是5位数字" }
-        val raw = Jsoup.parse(html).html()
-        val markers = issuePattern.findAll(raw).filter { it.groupValues[1] == issue }.toList()
-        require(markers.isNotEmpty()) { "公告中没有找到第${issue}期" }
-
-        for (marker in markers) {
-            val start = marker.range.first
-            val nextIssue = issuePattern.find(raw, marker.range.last + 1)
-            val end = nextIssue?.range?.first ?: raw.length
-            val section = Jsoup.parse(raw.substring(start, end))
-            val parsed = parseRows(section, issue)
-            if (parsed.size == 14 && parsed.map { it.number }.toSet().size == 14) {
-                return OfficialSfcIssue(issue, parsed.sortedBy { it.number }, sourceUrl)
-            }
-        }
-        throw IllegalArgumentException("未能从官方公告中解析出完整14场，请检查公告格式或期号")
-    }
-
-    private fun parseRows(section: org.jsoup.nodes.Document, issue: String): List<OfficialSfcFixture> {
-        val result = linkedMapOf<Int, OfficialSfcFixture>()
-        for (row in section.select("tr")) {
-            val cells = row.select("th,td").map { it.text().trim() }.filter { it.isNotEmpty() }
-            if (cells.size < 4) continue
-            val numberIndex = cells.indexOfFirst { it.matches(Regex("1[0-4]|[1-9]")) }
-            if (numberIndex < 0 || numberIndex + 2 >= cells.size) continue
-            val number = cells[numberIndex].toIntOrNull() ?: continue
-            if (number !in 1..14) continue
-            val date = cells.firstNotNullOfOrNull { datePattern.find(it)?.value } ?: continue
-            val home = cells[numberIndex + 1]
-            val away = cells[numberIndex + 2]
-            if (home.isBlank() || away.isBlank() || home == away) continue
-            val competition = cells.take(numberIndex).lastOrNull()
-                ?.takeUnless { it.matches(Regex("赛制|序号|主队|客队|比赛日期")) } ?: ""
-            result[number] = OfficialSfcFixture(issue, number, competition, home, away, date)
-        }
-        return result.values.toList()
-    }
+    private fun isOfficialUrl(address: String): Boolean = try {
+        val url = URL(address)
+        url.protocol == "https" && (url.host == "sporttery.cn" || url.host.endsWith(".sporttery.cn"))
+    } catch (_: Exception) { false }
 }
