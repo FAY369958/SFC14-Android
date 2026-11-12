@@ -11,3 +11,11 @@
 
 ## Build
 源码导入后由 GitHub Actions 自动构建 Debug APK，并作为 workflow artifact 提供下载。
+
+
+## 自动数据接入进度
+- 已加入中国竞彩网官方传统足彩公告抓取/解析组件 `SportteryAnnouncementSource`。
+- 仅允许 HTTPS 的 `sporttery.cn` 官方域名；设置连接和读取超时。
+- 解析结果必须严格包含1至14号共14场，缺场或重复场次会拒绝。
+- 该组件目前是数据层代码，尚未接入主界面；还需用真实官方公告验证 HTML 结构，并增加免费球队历史数据来源。
+- `Sfc14ForecastEngine` 是基础泊松模型组件，输入数据必须来自赛前快照；尚未通过历史盲测，不应视为已验证模型。
