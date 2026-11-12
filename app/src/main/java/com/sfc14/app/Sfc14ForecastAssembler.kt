@@ -22,7 +22,8 @@ data class ForecastedSfc14Issue(
 object Sfc14ForecastAssembler {
     fun assemble(
         issue: String,
-        histories: List<FixtureHistoryInput>
+        histories: List<FixtureHistoryInput>,
+        drawCalibrationFit: DrawCalibrationFit = DrawProbabilityCalibrator.fit(emptyList())
     ): ForecastedSfc14Issue {
         require(issue.isNotBlank())
         require(histories.size == 14) { "必须为本期14场全部取得赛前历史数据" }
@@ -37,7 +38,7 @@ object Sfc14ForecastAssembler {
         val predictions = histories.map { input ->
             val fixture = input.fixture
             require(fixture.homeTeam.isNotBlank() && fixture.awayTeam.isNotBlank())
-            val forecast = Sfc14ForecastEngine.predictFromHistory(
+            val rawForecast = Sfc14ForecastEngine.predictFromHistory(
                 issue = issue,
                 matchNumber = fixture.number,
                 homeTeam = fixture.homeTeam,
@@ -46,6 +47,9 @@ object Sfc14ForecastAssembler {
                 awayHistory = input.awayHistory,
                 leagueAverageGoals = input.leagueAverageGoals
             )
+            // Calibration is optional and must be fitted only on a separate,
+            // time-ordered pre-kickoff calibration window. Empty/weak data is a no-op.
+            val forecast = rawForecast.calibrated(drawCalibrationFit)
             PredictedFixture(
                 matchNumber = fixture.number,
                 homeTeam = fixture.homeTeam,
