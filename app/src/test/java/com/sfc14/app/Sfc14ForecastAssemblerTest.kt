@@ -19,6 +19,7 @@ class Sfc14ForecastAssemblerTest {
 
     private fun input(number: Int) = FixtureHistoryInput(
         fixture = OfficialSfcFixture(
+            issue = "26150",
             number = number,
             competition = "League",
             homeTeam = "Home $number",
