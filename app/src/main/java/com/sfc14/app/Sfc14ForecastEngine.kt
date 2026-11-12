@@ -1,0 +1,119 @@
+package com.sfc14.app
+
+import kotlin.math.exp
+import kotlin.math.ln
+import kotlin.math.max
+import kotlin.math.min
+
+/**
+ * Normalized team-strength input for the match model.
+ * Values must be computed from data captured before kickoff.
+ */
+data class TeamStrength(
+    val attackPerMatch: Double,
+    val defenseConcededPerMatch: Double,
+    val homeAdvantage: Double = 1.0
+)
+
+data class FixtureInput(
+    val issue: String,
+    val matchNumber: Int,
+    val homeTeam: String,
+    val awayTeam: String,
+    val home: TeamStrength,
+    val away: TeamStrength,
+    val leagueAverageGoals: Double = 1.35
+)
+
+data class Forecast(
+    val homeWin: Double,
+    val draw: Double,
+    val awayWin: Double,
+    val expectedHomeGoals: Double,
+    val expectedAwayGoals: Double
+) {
+    val bestPick: String
+        get() = when (maxOf(homeWin, draw, awayWin)) {
+            homeWin -> "3"
+            draw -> "1"
+            else -> "0"
+        }
+}
+
+/**
+ * Independent Poisson baseline. This is a model component, not a claim of
+ * validated predictive accuracy. It must only receive pre-match snapshots.
+ */
+object Sfc14ForecastEngine {
+    private const val MAX_GOALS = 10
+
+    fun predict(input: FixtureInput): Forecast {
+        require(input.matchNumber in 1..14)
+        require(input.homeTeam.isNotBlank() && input.awayTeam.isNotBlank())
+        require(input.leagueAverageGoals > 0.0)
+        validate(input.home)
+        validate(input.away)
+
+        val base = input.leagueAverageGoals
+        val homeLambda = clamp(
+            base * input.home.attackPerMatch / base *
+                input.away.defenseConcededPerMatch / base *
+                input.home.homeAdvantage,
+            0.08, 4.5
+        )
+        val awayLambda = clamp(
+            base * input.away.attackPerMatch / base *
+                input.home.defenseConcededPerMatch / base,
+            0.08, 4.5
+        )
+
+        val homeDist = poisson(homeLambda)
+        val awayDist = poisson(awayLambda)
+        var homeWin = 0.0
+        var draw = 0.0
+        var awayWin = 0.0
+
+        for (h in 0..MAX_GOALS) {
+            for (a in 0..MAX_GOALS) {
+                val p = homeDist[h] * awayDist[a]
+                when {
+                    h > a -> homeWin += p
+                    h == a -> draw += p
+                    else -> awayWin += p
+                }
+            }
+        }
+        val total = homeWin + draw + awayWin
+        require(total > 0.0 && total.isFinite())
+        return Forecast(
+            homeWin / total, draw / total, awayWin / total,
+            homeLambda, awayLambda
+        )
+    }
+
+    private fun poisson(lambda: Double): DoubleArray {
+        val values = DoubleArray(MAX_GOALS + 1)
+        values[0] = exp(-lambda)
+        for (k in 1..MAX_GOALS) values[k] = values[k - 1] * lambda / k
+        return values
+    }
+
+    private fun validate(team: TeamStrength) {
+        require(team.attackPerMatch.isFinite() && team.attackPerMatch > 0.0)
+        require(team.defenseConcededPerMatch.isFinite() && team.defenseConcededPerMatch > 0.0)
+        require(team.homeAdvantage.isFinite() && team.homeAdvantage in 0.7..1.5)
+    }
+
+    private fun clamp(value: Double, low: Double, high: Double) =
+        min(high, max(low, value))
+}
+
+/** A complete issue is accepted only when all 14 ordered fixtures exist. */
+data class Sfc14Issue(val issue: String, val fixtures: List<FixtureInput>) {
+    init {
+        require(issue.isNotBlank())
+        require(fixtures.size == 14) { "传统足彩期次必须恰好包含14场" }
+        require(fixtures.map { it.matchNumber }.sorted() == (1..14).toList())
+        require(fixtures.all { it.issue == issue })
+    }
+}
