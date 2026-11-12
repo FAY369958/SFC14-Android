@@ -103,7 +103,11 @@ class MainActivity : Activity() {
         }
         val chosen = if (mode == "14场单选") picks else picks.sortedByDescending { it.third }.take(9).sortedBy { it.first }
         val line = chosen.joinToString("") { listOf("3", "1", "0")[it.second] }
-        val details = chosen.joinToString("\n") { "${it.first}场：${names[it.second]}  ${"%.1f".format(it.third * 100)}%" }
-        output.text = "${mode}｜单注2元\n赛果代码：$line\n入选场次：${chosen.joinToString(",") { it.first.toString() }}\n\n$details\n\n注意：这是按输入概率取最大项，不代表已接入真实赛事数据或经过历史盲测。"
+        val selectedNumbers = chosen.map { it.first }.toSet()
+        val details = picks.joinToString("\\n") {
+            val mark = if (it.first in selectedNumbers) "【任九入选】" else ""
+            "${it.first}场：${names[it.second]}（${listOf("3", "1", "0")[it.second]}） ${"%.1f".format(it.third * 100)}% $mark"
+        }
+        output.text = "${mode}｜单注2元\n赛果代码：$line\n代码含义：3=主胜，1=平局，0=客胜\n入选场次：${chosen.joinToString(",") { it.first.toString() }}\n\n14场逐场单选结果：\n$details\n\n数据来源：手动录入概率；尚未接入真实赛事数据和自动预测模型，也未完成历史盲测。"
     }
 }
