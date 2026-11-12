@@ -43,6 +43,14 @@ class MainActivity : Activity() {
                 android.R.layout.simple_spinner_dropdown_item,
                 listOf("胜负彩14场单选（2元）", "任选9单选（2元）")
             )
+            onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
+                override fun onNothingSelected(parent: AdapterView<*>?) = Unit
+                override fun onItemSelected(
+                    parent: AdapterView<*>?, view: View?, position: Int, id: Long
+                ) {
+                    renderForecast()
+                }
+            }
         }
         root.addView(modeSpinner)
 
