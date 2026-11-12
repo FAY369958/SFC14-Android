@@ -7,7 +7,9 @@ import java.net.URL
 data class OpenLigaLeague(
     val name: String,
     val shortcut: String,
-    val season: Int
+    val season: Int,
+    val sportId: Int,
+    val sportName: String
 )
 
 
@@ -66,8 +68,15 @@ object OpenLigaDbSource {
                 val name = item.optString("leagueName").trim()
                 val season = item.optString("leagueSeason").toIntOrNull()
                     ?: item.optInt("leagueSeason", -1)
-                if (shortcut.isNotBlank() && name.isNotBlank() && season > 0) {
-                    add(OpenLigaLeague(name, shortcut, season))
+                val sport = item.optJSONObject("sport")
+                val sportId = sport?.optInt("sportId", -1) ?: -1
+                val sportName = sport?.optString("sportName").orEmpty()
+                // SFC14 is association football: exclude ice hockey, handball,
+                // darts, basketball, American football and test competitions.
+                if (shortcut.isNotBlank() && name.isNotBlank() &&
+                    season > 0 && sportId == 1
+                ) {
+                    add(OpenLigaLeague(name, shortcut, season, sportId, sportName))
                 }
             }
         }.distinctBy { Triple(it.shortcut, it.season, it.name) }
