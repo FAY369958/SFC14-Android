@@ -29,6 +29,7 @@ class OpenLigaDbSourceTest {
     @Test
     fun summaryUsesOnlyCompletedMatchesStrictlyBeforeKickoff() {
         val records = listOf(
+            match(0, "2025-12-31T12:00:00"),
             match(1, "2026-01-01T12:00:00"),
             match(2, "2026-01-02T12:00:00", finished = false),
             match(3, "2026-01-03T12:00:00", homeGoals = null, awayGoals = null),
@@ -54,7 +55,7 @@ class OpenLigaDbSourceTest {
         // 13th Jan is exactly kickoff and must not leak into the pre-match data.
         // The unfinished and scoreless rows are also excluded.
         assertEquals(10, summary.matches)
-        assertEquals("2026-01-04T12:00:00", summary.sampleFrom)
+        assertEquals("2026-01-01T12:00:00", summary.sampleFrom)
         assertEquals("2026-01-12T12:00:00", summary.sampleTo)
         assertEquals(2.0, summary.goalsForPerMatch, 0.0001)
         assertEquals(1.0, summary.goalsAgainstPerMatch, 0.0001)
