@@ -42,3 +42,33 @@ object OpenLigaFixtureHistorySource {
         return FixtureTeamHistories(homeHistory, awayHistory)
     }
 }
+
+/**
+ * Resolves an official date-only fixture to the provider's exact scheduled
+ * kickoff. Both clubs must match in the same provider season and the date
+ * must agree. Ambiguous or missing matches are rejected, never guessed.
+ */
+fun resolveScheduledFixture(
+    matches: List<OpenLigaMatch>,
+    homeProviderName: String,
+    awayProviderName: String,
+    officialDate: String
+): OpenLigaMatch? {
+    require(homeProviderName.isNotBlank() && awayProviderName.isNotBlank())
+    val date = officialDate.trim().take(10)
+    require(date.matches(Regex("20\\\\d{2}-\\\\d{2}-\\\\d{2}"))) {
+        "官方比赛日期格式无效"
+    }
+    val home = homeProviderName.trim().lowercase()
+    val away = awayProviderName.trim().lowercase()
+    val candidates = matches.filter { match ->
+        match.dateTime?.startsWith(date) == true &&
+            match.homeTeam.trim().lowercase() == home &&
+            match.awayTeam.trim().lowercase() == away
+    }
+    return candidates.singleOrNull()?.takeIf {
+        it.dateTime != null && it.dateTime.matches(
+            Regex("^20\\\\d{2}-\\\\d{2}-\\\\d{2}T\\\\d{2}:\\\\d{2}(:\\\\d{2})?.*$")
+        )
+    }
+}
