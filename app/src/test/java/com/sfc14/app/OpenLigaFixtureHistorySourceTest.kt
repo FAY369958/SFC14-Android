@@ -43,7 +43,7 @@ class OpenLigaFixtureHistorySourceTest {
 
     @Test
     fun dateOnlyFixtureUsesExactProviderKickoff() {
-        val resolved = OpenLigaFixtureHistorySource.resolveScheduledFixture(
+        val resolved = resolveScheduledFixture(
             listOf(match(1, "2026-11-13T20:30:00")),
             "Alpha FC", "Beta FC", "2026-11-13"
         )
