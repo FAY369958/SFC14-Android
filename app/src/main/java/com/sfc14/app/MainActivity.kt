@@ -51,9 +51,9 @@ class MainActivity : Activity() {
             val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
             row.addView(TextView(this).apply { text = "$i"; gravity = android.view.Gravity.CENTER; textSize = 14f },
                 LinearLayout.LayoutParams(0, 48, 0.55f))
-            val a = makeInput(if (i % 3 == 1) "50" else "42")
-            val d = makeInput("27")
-            val h = makeInput(if (i % 3 == 1) "23" else "31")
+            val a = makeInput("")
+            val d = makeInput("")
+            val h = makeInput("")
             listOf(a, d, h).forEach { row.addView(it, LinearLayout.LayoutParams(0, 48, 1f)) }
             rows.addView(row)
             fields.add(Triple(a, d, h))
@@ -79,6 +79,7 @@ class MainActivity : Activity() {
 
     private fun makeInput(value: String): EditText = EditText(this).apply {
         setText(value)
+        hint = "0-100"
         textSize = 14f
         inputType = android.text.InputType.TYPE_CLASS_NUMBER or android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL
         setPadding(4, 0, 4, 0)
@@ -89,8 +90,8 @@ class MainActivity : Activity() {
         val probabilities = fields.mapIndexed { index, row ->
             val raw = listOf(row.first, row.second, row.third).map { it.text.toString().toDoubleOrNull() ?: 0.0 }
             val sum = raw.sum()
-            if (raw.any { it < 0 } || sum <= 0.0) {
-                Toast.makeText(this, "第${index + 1}场概率输入无效", Toast.LENGTH_SHORT).show()
+            if (raw.any { it < 0 || it > 100 } || sum <= 0.0) {
+                Toast.makeText(this, "第${index + 1}场请输入0-100的有效概率", Toast.LENGTH_SHORT).show()
                 return
             }
             raw.map { it / sum }
