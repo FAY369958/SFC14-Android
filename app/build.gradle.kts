@@ -13,4 +13,7 @@ android {
         versionName = "1.0.0-alpha10"
     }
 }
+dependencies {
+    implementation("org.jsoup:jsoup:1.18.3")
+}
 kotlin { jvmToolchain(17) }
