@@ -14,15 +14,6 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
-      - name: Extract uploaded Android project archive
-        shell: bash
-        run: |
-          mkdir -p _android_source
-          shopt -s nullglob
-          archives=( *.zip )
-          if [ "${#archives[@]}" -gt 0 ]; then
-            unzip -q "${archives[0]}" -d _android_source
-          fi
       - name: Set up JDK 17
         uses: actions/setup-java@v4
         with:
@@ -31,27 +22,20 @@ jobs:
       - name: Set up Android SDK
         uses: android-actions/setup-android@v3
         with:
-          packages: platform-tools
+          packages: |
+            platform-tools
+            platforms;android-35
+            build-tools;35.0.0
           accept-android-sdk-licenses: true
-      - name: Locate Gradle project
-        id: project
-        shell: bash
-        run: |
-          wrapper="$(find . -type f -name gradlew -not -path './.git/*' -not -path './.github/*' -print -quit)"
-          if [ -z "$wrapper" ]; then
-            echo "No gradlew found. Ensure the uploaded ZIP contains the complete Android Studio project and Gradle wrapper." >&2
-            exit 1
-          fi
-          project_dir="$(dirname "$wrapper")"
-          echo "dir=$project_dir" >> "$GITHUB_OUTPUT"
-          chmod +x "$wrapper"
+      - name: Install Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
       - name: Build Debug APK
-        working-directory: ${{ steps.project.outputs.dir }}
-        run: ./gradlew assembleDebug
+        run: gradle --no-daemon assembleDebug
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
           name: SFC14-debug-apk
-          path: |
-            **/build/outputs/apk/debug/*.apk
+          path: app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
