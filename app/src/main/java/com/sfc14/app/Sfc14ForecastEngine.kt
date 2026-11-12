@@ -1,7 +1,6 @@
 package com.sfc14.app
 
 import kotlin.math.exp
-import kotlin.math.ln
 import kotlin.math.max
 import kotlin.math.min
 
@@ -46,6 +45,70 @@ data class Forecast(
  */
 object Sfc14ForecastEngine {
     private const val MAX_GOALS = 10
+
+    /**
+     * Builds a conservative Poisson baseline from pre-kickoff team summaries.
+     * Five league-average pseudo-matches shrink small samples toward the
+     * league mean; the returned probabilities are not calibrated until backtested.
+     */
+    fun predictFromHistory(
+        issue: String,
+        matchNumber: Int,
+        homeTeam: String,
+        awayTeam: String,
+        homeHistory: TeamHistorySummary,
+        awayHistory: TeamHistorySummary,
+        leagueAverageGoals: Double = 1.35,
+        homeAdvantage: Double = 1.08
+    ): Forecast {
+        require(homeHistory.teamName.equals(homeTeam, ignoreCase = true)) {
+            "主队历史数据名称不匹配"
+        }
+        require(awayHistory.teamName.equals(awayTeam, ignoreCase = true)) {
+            "客队历史数据名称不匹配"
+        }
+        require(homeHistory.matches >= 5 && awayHistory.matches >= 5) {
+            "球队历史样本不足5场，拒绝生成预测"
+        }
+        require(leagueAverageGoals.isFinite() && leagueAverageGoals > 0.0)
+        require(homeAdvantage.isFinite() && homeAdvantage in 0.9..1.3)
+
+        fun shrinkToLeague(value: Double, count: Int): Double {
+            require(value.isFinite() && value >= 0.0)
+            val priorMatches = 5.0
+            return (value * count + leagueAverageGoals * priorMatches) /
+                (count + priorMatches)
+        }
+
+        val homeStrength = TeamStrength(
+            attackPerMatch = shrinkToLeague(
+                homeHistory.goalsForPerMatch, homeHistory.matches
+            ),
+            defenseConcededPerMatch = shrinkToLeague(
+                homeHistory.goalsAgainstPerMatch, homeHistory.matches
+            ),
+            homeAdvantage = homeAdvantage
+        )
+        val awayStrength = TeamStrength(
+            attackPerMatch = shrinkToLeague(
+                awayHistory.goalsForPerMatch, awayHistory.matches
+            ),
+            defenseConcededPerMatch = shrinkToLeague(
+                awayHistory.goalsAgainstPerMatch, awayHistory.matches
+            )
+        )
+        return predict(
+            FixtureInput(
+                issue = issue,
+                matchNumber = matchNumber,
+                homeTeam = homeTeam,
+                awayTeam = awayTeam,
+                home = homeStrength,
+                away = awayStrength,
+                leagueAverageGoals = leagueAverageGoals
+            )
+        )
+    }
 
     fun predict(input: FixtureInput): Forecast {
         require(input.matchNumber in 1..14)
