@@ -2,9 +2,7 @@ name: Inspect uploaded source ZIP
 
 on:
   push:
-    paths:
-      - 'sfc14_source.zip'
-      - '.github/workflows/inspect-source-zip.yml'
+    branches: [ main ]
   workflow_dispatch:
 
 permissions:
@@ -16,19 +14,12 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
-      - name: List archive contents
-        run: python3 - <<'PY'
-          import zipfile
-          p = "sfc14_source.zip"
-          with zipfile.ZipFile(p) as z:
-              bad = [n for n in z.namelist() if n.startswith("/") or ".." in n.split("/")]
-              if bad:
-                  raise SystemExit("Unsafe archive paths: " + repr(bad))
-              print("ZIP entries:", len(z.infolist()))
-              for info in z.infolist():
-                  print(f"{info.file_size:>10}  {info.filename}")
-          PY
-      - name: Extract source archive
+      - name: Validate and list ZIP
+        shell: bash
+        run: |
+          python3 -c 'import zipfile; z=zipfile.ZipFile("sfc14_source.zip"); bad=[n for n in z.namelist() if n.startswith("/") or ".." in n.split("/")]; print("entries:", len(z.infolist())); [print(f"{i.file_size:>10}  {i.filename}") for i in z.infolist()]; assert not bad, bad; assert z.testzip() is None, "ZIP CRC error"'
+      - name: Extract safely
+        shell: bash
         run: |
           python3 - <<'PY'
           import zipfile
@@ -36,18 +27,18 @@ jobs:
           root = Path("incoming-source").resolve()
           root.mkdir(exist_ok=True)
           with zipfile.ZipFile("sfc14_source.zip") as z:
-              for info in z.infolist():
-                  target = (root / info.filename).resolve()
+              for name in z.namelist():
+                  target = (root / name).resolve()
                   if root not in target.parents and target != root:
-                      raise SystemExit("Unsafe archive path: " + info.filename)
-                  if info.is_dir():
+                      raise SystemExit("Unsafe archive path: " + name)
+                  if name.endswith("/"):
                       target.mkdir(parents=True, exist_ok=True)
                   else:
                       target.parent.mkdir(parents=True, exist_ok=True)
-                      target.write_bytes(z.read(info))
-          print("Extracted safely to", root)
+                      target.write_bytes(z.read(name))
+          print("Extracted safely")
           PY
-      - name: Upload extracted source for review
+      - name: Upload extracted source
         uses: actions/upload-artifact@v4
         with:
           name: sfc14-source-extracted
