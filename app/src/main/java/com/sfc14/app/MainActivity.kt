@@ -3,111 +3,136 @@ package com.sfc14.app
 import android.app.Activity
 import android.os.Bundle
 import android.graphics.Typeface
+import android.view.Gravity
 import android.view.ViewGroup
 import android.widget.*
 
 class MainActivity : Activity() {
-    private val fields = mutableListOf<Triple<EditText, EditText, EditText>>()
-    private lateinit var output: TextView
-    private var mode = "14场单选"
+    private lateinit var status: TextView
+    private lateinit var issueText: TextView
+    private lateinit var fixturesBox: LinearLayout
+    private lateinit var refreshButton: Button
+    private lateinit var modeSpinner: Spinner
+    private var currentIssue: OfficialSfcIssue? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(20, 18, 20, 24)
+            setPadding(20, 18, 20, 20)
         }
-        val title = TextView(this).apply {
-            text = "SFC14 胜负彩研究台"
+        root.addView(TextView(this).apply {
+            text = "SFC14 自动赛程研究台"
             textSize = 23f
             setTypeface(null, Typeface.BOLD)
-        }
-        root.addView(title)
-        root.addView(TextView(this).apply {
-            text = "离线概率录入与单选方案｜研究工具，不保证中奖"
-            textSize = 13f
         })
-        val switcher = Spinner(this)
-        switcher.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, listOf("14场单选", "任选9单选"))
-        switcher.onItemSelectedListener = object : android.widget.AdapterView.OnItemSelectedListener {
-            override fun onNothingSelected(parent: android.widget.AdapterView<*>?) {}
-            override fun onItemSelected(parent: android.widget.AdapterView<*>?, view: android.view.View?, position: Int, id: Long) {
-                mode = if (position == 0) "14场单选" else "任选9单选"
-            }
-        }
-        root.addView(switcher)
         root.addView(TextView(this).apply {
-            text = "每场输入主胜、平局、客胜概率（百分数；程序会自动归一化）"
+            text = "免费官方公告读取｜14场单选 / 任选9单选｜不需要手动填写概率"
             textSize = 13f
+            setPadding(0, 6, 0, 12)
         })
-        val header = LinearLayout(this)
-        listOf("场次", "主胜", "平局", "客胜").forEach { s ->
-            header.addView(TextView(this).apply { text = s; textSize = 12f }, LinearLayout.LayoutParams(0, -2, 1f))
+
+        modeSpinner = Spinner(this).apply {
+            adapter = ArrayAdapter(
+                this@MainActivity,
+                android.R.layout.simple_spinner_dropdown_item,
+                listOf("胜负彩14场单选（2元）", "任选9单选（2元）")
+            )
         }
-        root.addView(header)
+        root.addView(modeSpinner)
+
+        refreshButton = Button(this).apply {
+            text = "自动获取最新一期14场"
+            setOnClickListener { loadLatestIssue() }
+        }
+        root.addView(refreshButton)
+
+        status = TextView(this).apply {
+            textSize = 14f
+            setPadding(0, 10, 0, 4)
+            text = "正在自动检查最新官方期次……"
+        }
+        root.addView(status)
+
+        issueText = TextView(this).apply {
+            textSize = 17f
+            setTypeface(null, Typeface.BOLD)
+            setPadding(0, 8, 0, 8)
+        }
+        root.addView(issueText)
+
         val scroll = ScrollView(this)
-        val rows = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        for (i in 1..14) {
-            val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-            row.addView(TextView(this).apply { text = "$i"; gravity = android.view.Gravity.CENTER; textSize = 14f },
-                LinearLayout.LayoutParams(0, 48, 0.55f))
-            val a = makeInput("")
-            val d = makeInput("")
-            val h = makeInput("")
-            listOf(a, d, h).forEach { row.addView(it, LinearLayout.LayoutParams(0, 48, 1f)) }
-            rows.addView(row)
-            fields.add(Triple(a, d, h))
+        fixturesBox = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
         }
-        scroll.addView(rows)
-        root.addView(scroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
-        val calc = Button(this).apply {
-            text = "生成 $mode 方案（2元单注）"
-            setOnClickListener { calculate() }
+        scroll.addView(fixturesBox)
+        root.addView(scroll, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f
+        ))
+
+        val predictionStatus = TextView(this).apply {
+            textSize = 13f
+            setPadding(0, 10, 0, 0)
+            text = "预测引擎状态：等待免费球队历史数据接入。当前不会编造概率或输出假预测。"
         }
-        switcher.onItemSelectedListener = object : android.widget.AdapterView.OnItemSelectedListener {
-            override fun onNothingSelected(parent: android.widget.AdapterView<*>?) {}
-            override fun onItemSelected(parent: android.widget.AdapterView<*>?, view: android.view.View?, position: Int, id: Long) {
-                mode = if (position == 0) "14场单选" else "任选9单选"
-                calc.text = "生成 $mode 方案（2元单注）"
-            }
-        }
-        root.addView(calc)
-        output = TextView(this).apply { textSize = 15f; setPadding(0, 14, 0, 0) }
-        root.addView(output)
+        root.addView(predictionStatus)
         setContentView(root)
+
+        // Fetch automatically on every fresh launch; user may retry manually.
+        loadLatestIssue()
     }
 
-    private fun makeInput(value: String): EditText = EditText(this).apply {
-        setText(value)
-        hint = "0-100"
-        textSize = 14f
-        inputType = android.text.InputType.TYPE_CLASS_NUMBER or android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL
-        setPadding(4, 0, 4, 0)
-        gravity = android.view.Gravity.CENTER
-    }
-
-    private fun calculate() {
-        val probabilities = fields.mapIndexed { index, row ->
-            val raw = listOf(row.first, row.second, row.third).map { it.text.toString().toDoubleOrNull() ?: 0.0 }
-            val sum = raw.sum()
-            if (raw.any { it < 0 || it > 100 } || sum <= 0.0) {
-                Toast.makeText(this, "第${index + 1}场请输入0-100的有效概率", Toast.LENGTH_SHORT).show()
-                return
+    private fun loadLatestIssue() {
+        refreshButton.isEnabled = false
+        refreshButton.text = "正在读取官方公告…"
+        status.text = "正在连接中国竞彩网，自动查找最新传统足彩期次。"
+        Thread {
+            try {
+                val issue = SportteryAnnouncementSource.fetchLatestIssue()
+                runOnUiThread {
+                    currentIssue = issue
+                    renderIssue(issue)
+                    status.text = "官方赛程获取成功：14场完整，来源为中国竞彩网公告。"
+                    refreshButton.text = "重新获取最新一期"
+                    refreshButton.isEnabled = true
+                }
+            } catch (e: Exception) {
+                runOnUiThread {
+                    currentIssue = null
+                    issueText.text = ""
+                    fixturesBox.removeAllViews()
+                    status.text = "自动获取失败：${e.message ?: "网络或公告格式异常"}\n请稍后重试；不会用其他竞彩比赛冒充传统足彩。"
+                    refreshButton.text = "重新获取官方赛程"
+                    refreshButton.isEnabled = true
+                }
             }
-            raw.map { it / sum }
+        }.start()
+    }
+
+    private fun renderIssue(issue: OfficialSfcIssue) {
+        issueText.text = "传统足彩第${issue.issue}期"
+        fixturesBox.removeAllViews()
+        issue.fixtures.forEach { fixture ->
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(8, 10, 8, 10)
+            }
+            row.addView(TextView(this).apply {
+                text = "${fixture.number}. ${fixture.homeTeam}  VS  ${fixture.awayTeam}"
+                textSize = 16f
+                setTypeface(null, Typeface.BOLD)
+            })
+            row.addView(TextView(this).apply {
+                text = "${fixture.competition}  ·  ${fixture.matchDate}"
+                textSize = 12f
+            })
+            fixturesBox.addView(row)
+            fixturesBox.addView(View(this@MainActivity).apply {
+                setBackgroundColor(0xFFE0E0E0.toInt())
+                layoutParams = LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, 1
+                )
+            })
         }
-        val names = listOf("主胜", "平局", "客胜")
-        val picks = probabilities.mapIndexed { i, p ->
-            val best = p.indices.maxBy { p[it] }
-            Triple(i + 1, best, p[best])
-        }
-        val chosen = if (mode == "14场单选") picks else picks.sortedByDescending { it.third }.take(9).sortedBy { it.first }
-        val line = chosen.joinToString("") { listOf("3", "1", "0")[it.second] }
-        val selectedNumbers = chosen.map { it.first }.toSet()
-        val details = picks.joinToString("\\n") {
-            val mark = if (it.first in selectedNumbers) "【任九入选】" else ""
-            "${it.first}场：${names[it.second]}（${listOf("3", "1", "0")[it.second]}） ${"%.1f".format(it.third * 100)}% $mark"
-        }
-        output.text = "${mode}｜单注2元\n赛果代码：$line\n代码含义：3=主胜，1=平局，0=客胜\n入选场次：${chosen.joinToString(",") { it.first.toString() }}\n\n14场逐场单选结果：\n$details\n\n数据来源：手动录入概率；尚未接入真实赛事数据和自动预测模型，也未完成历史盲测。"
     }
 }
