@@ -1,0 +1,40 @@
+package com.sfc14.app
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertThrows
+import org.junit.Test
+
+class SportteryAnnouncementSourceTest {
+    private fun row(number: Int, home: String, away: String) =
+        "<tr><td>英超</td><td>$number</td><td>$home</td><td>$away</td><td>2026-11-20</td></tr>"
+
+    @Test
+    fun parsesExactlyFourteenFixturesForTargetIssue() {
+        val rows = (1..14).joinToString("") { row(it, "主队$it", "客队$it") }
+        val html = "<table><tr><td>第26165期</td></tr>$rows</table>"
+        val issue = SportteryAnnouncementSource.parse(html, "26165")
+        assertEquals(14, issue.fixtures.size)
+        assertEquals((1..14).toList(), issue.fixtures.map { it.number })
+    }
+
+    @Test
+    fun rejectsDuplicateFixtureNumberInsteadOfOverwriting() {
+        val rows = (1..13).joinToString("") { row(it, "主队$it", "客队$it") } +
+            row(13, "重复主队", "重复客队") +
+            row(14, "主队14", "客队14")
+        val html = "<table><tr><td>第26165期</td></tr>$rows</table>"
+        assertThrows(IllegalArgumentException::class.java) {
+            SportteryAnnouncementSource.parse(html, "26165")
+        }
+    }
+
+    @Test
+    fun rejectsRowsFromAnotherIssue() {
+        val oldRows = (1..14).joinToString("") { row(it, "旧主队$it", "旧客队$it") }
+        val newRows = (1..14).joinToString("") { row(it, "新主队$it", "新客队$it") }
+        val html = "<table><tr><td>第26164期</td></tr>$oldRows" +
+            "<tr><td>第26165期</td></tr>$newRows</table>"
+        val issue = SportteryAnnouncementSource.parse(html, "26165")
+        assertEquals("新主队1", issue.fixtures.first().homeTeam)
+    }
+}
