@@ -31,12 +31,28 @@ data class Forecast(
     val expectedHomeGoals: Double,
     val expectedAwayGoals: Double
 ) {
+    /** The single outcome with the highest calibrated probability.
+     * Exact ties are resolved draw, then home, then away; no outcome is forced.
+     */
     val bestPick: String
-        get() = when (maxOf(homeWin, draw, awayWin)) {
-            homeWin -> "3"
-            draw -> "1"
-            else -> "0"
+        get() {
+            val highest = maxOf(homeWin, draw, awayWin)
+            return when {
+                draw == highest -> "1"
+                homeWin == highest -> "3"
+                else -> "0"
+            }
         }
+
+    /** Applies draw-vs-non-draw calibration while preserving the home/away ratio. */
+    fun calibrated(fit: DrawCalibrationFit): Forecast {
+        val adjusted = DrawProbabilityCalibrator.apply(homeWin, draw, awayWin, fit)
+        return copy(
+            homeWin = adjusted.first,
+            draw = adjusted.second,
+            awayWin = adjusted.third
+        )
+    }
 }
 
 /**
