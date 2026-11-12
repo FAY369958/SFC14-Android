@@ -3,6 +3,8 @@ package com.sfc14.app
 import org.json.JSONArray
 import java.net.HttpURLConnection
 import java.net.URL
+import java.io.IOException
+import java.util.concurrent.ConcurrentHashMap
 
 data class OpenLigaLeague(
     val name: String,
@@ -58,9 +60,16 @@ object OpenLigaDbSource {
     private const val BASE = "https://api.openligadb.de"
     private const val CONNECT_TIMEOUT_MS = 10_000
     private const val READ_TIMEOUT_MS = 15_000
+    private const val LEAGUE_CACHE_MS = 6 * 60 * 60 * 1000L
+    private const val TEAM_CACHE_MS = 24 * 60 * 60 * 1000L
+    private const val MATCH_CACHE_MS = 6 * 60 * 60 * 1000L
+    private const val MAX_ATTEMPTS = 3
+
+    private data class CachedJson(val savedAtMs: Long, val body: String)
+    private val responseCache = ConcurrentHashMap<String, CachedJson>()
 
     fun fetchAvailableLeagues(): List<OpenLigaLeague> {
-        val array = JSONArray(getJson("$BASE/getavailableleagues"))
+        val array = JSONArray(getJson("$BASE/getavailableleagues", LEAGUE_CACHE_MS))
         return buildList {
             for (i in 0 until array.length()) {
                 val item = array.optJSONObject(i) ?: continue
@@ -88,7 +97,7 @@ object OpenLigaDbSource {
             "联赛代码格式无效"
         }
         require(season in 1990..2100) { "赛季年份无效" }
-        val array = JSONArray(getJson("$BASE/getavailableteams/$leagueShortcut/$season"))
+        val array = JSONArray(getJson("$BASE/getavailableteams/$leagueShortcut/$season", TEAM_CACHE_MS))
         return buildList {
             for (i in 0 until array.length()) {
                 val item = array.optJSONObject(i) ?: continue
@@ -126,7 +135,7 @@ object OpenLigaDbSource {
             "联赛代码格式无效"
         }
         require(season in 1990..2100) { "赛季年份无效" }
-        val array = JSONArray(getJson("$BASE/getmatchdata/$leagueShortcut/$season"))
+        val array = JSONArray(getJson("$BASE/getmatchdata/$leagueShortcut/$season", MATCH_CACHE_MS))
         return buildList {
             for (i in 0 until array.length()) {
                 val item = array.optJSONObject(i) ?: continue
@@ -224,21 +233,54 @@ object OpenLigaDbSource {
         )
     }
 
-    private fun getJson(address: String): String {
-        val connection = (URL(address).openConnection() as HttpURLConnection).apply {
-            requestMethod = "GET"
-            connectTimeout = CONNECT_TIMEOUT_MS
-            readTimeout = READ_TIMEOUT_MS
-            instanceFollowRedirects = false
-            setRequestProperty("Accept", "application/json")
-            setRequestProperty("User-Agent", "SFC14-Android/1.0")
+    /**
+     * Process-local TTL cache reduces repeated provider traffic. Retries are
+     * limited to transient network failures and HTTP 429/5xx responses.
+     * This cache is not persistent across app restarts.
+     */
+    private fun getJson(address: String, cacheTtlMs: Long): String {
+        val now = System.currentTimeMillis()
+        responseCache[address]?.let { cached ->
+            if (now - cached.savedAtMs < cacheTtlMs) return cached.body
+            responseCache.remove(address, cached)
         }
-        try {
-            val code = connection.responseCode
-            require(code in 200..299) { "OpenLigaDB 请求失败：HTTP $code" }
-            return connection.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
-        } finally {
-            connection.disconnect()
+
+        var lastError: Exception? = null
+        for (attempt in 0 until MAX_ATTEMPTS) {
+            val connection = (URL(address).openConnection() as HttpURLConnection).apply {
+                requestMethod = "GET"
+                connectTimeout = CONNECT_TIMEOUT_MS
+                readTimeout = READ_TIMEOUT_MS
+                instanceFollowRedirects = false
+                setRequestProperty("Accept", "application/json")
+                setRequestProperty("User-Agent", "SFC14-Android/1.0")
+            }
+            try {
+                val code = connection.responseCode
+                if (code in 200..299) {
+                    val body = connection.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
+                    responseCache[address] = CachedJson(System.currentTimeMillis(), body)
+                    return body
+                }
+                val message = "OpenLigaDB 请求失败：HTTP $code"
+                if (code !in listOf(429, 500, 502, 503, 504)) throw IOException(message)
+                lastError = IOException(message)
+                if (attempt < MAX_ATTEMPTS - 1) {
+                    val retryAfter = connection.getHeaderField("Retry-After")?.toLongOrNull()?.coerceIn(0, 4) ?: 0L
+                    val backoff = (500L shl attempt).coerceAtMost(4000L)
+                    Thread.sleep(maxOf(backoff, retryAfter * 1000L))
+                }
+            } catch (e: IOException) {
+                lastError = e
+                if (attempt == MAX_ATTEMPTS - 1) throw e
+                Thread.sleep(500L shl attempt)
+            } catch (e: InterruptedException) {
+                Thread.currentThread().interrupt()
+                throw IOException("OpenLigaDB 请求重试被中断", e)
+            } finally {
+                connection.disconnect()
+            }
         }
+        throw IOException("OpenLigaDB 多次请求失败", lastError)
     }
 }
