@@ -30,15 +30,18 @@ object OpenLigaFixtureResolver {
     fun resolve(
         catalogues: List<LeagueTeamCatalogue>,
         homeName: String,
-        awayName: String
+        awayName: String,
+        verifiedAliases: Map<String, String> = emptyMap()
     ): FixtureLeagueResolution {
         require(homeName.isNotBlank() && awayName.isNotBlank()) {
             "主客队名称不能为空"
         }
+        val homeLookup = VerifiedTeamAliases.providerName(homeName, verifiedAliases)
+        val awayLookup = VerifiedTeamAliases.providerName(awayName, verifiedAliases)
         val candidates = catalogues.mapNotNull { catalogue ->
-            val home = OpenLigaDbSource.resolveExactTeam(catalogue.teams, homeName)
+            val home = OpenLigaDbSource.resolveExactTeam(catalogue.teams, homeLookup)
                 ?: return@mapNotNull null
-            val away = OpenLigaDbSource.resolveExactTeam(catalogue.teams, awayName)
+            val away = OpenLigaDbSource.resolveExactTeam(catalogue.teams, awayLookup)
                 ?: return@mapNotNull null
             if (home.id == away.id) return@mapNotNull null
             FixtureLeagueMatch(catalogue.league, home, away)
