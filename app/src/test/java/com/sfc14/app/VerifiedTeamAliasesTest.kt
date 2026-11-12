@@ -6,6 +6,18 @@ import org.junit.Test
 
 class VerifiedTeamAliasesTest {
     @Test
+    fun bundledChineseNamesResolveToProviderNames() {
+        assertEquals(
+            "Manchester City",
+            VerifiedTeamAliases.providerName("曼城", VerifiedTeamAliases.bundled)
+        )
+        assertEquals(
+            "Shanghai Port",
+            VerifiedTeamAliases.providerName("上海海港", VerifiedTeamAliases.bundled)
+        )
+    }
+
+    @Test
     fun usesOnlyAnExplicitVerifiedAlias() {
         assertEquals(
             "Manchester City",
