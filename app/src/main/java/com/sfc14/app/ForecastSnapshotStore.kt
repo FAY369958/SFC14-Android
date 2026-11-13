@@ -85,9 +85,10 @@ object ForecastSnapshotStore {
         issue: String,
         fixture: OfficialSfcFixture,
         forecast: Forecast,
-        components: Sfc14ModelProbabilities = emptyMap()
+        components: Sfc14ModelProbabilities = emptyMap(),
+        kickoffOverride: String? = null
     ) {
-        val kickoff = parseInstant(fixture.matchDate) ?: return
+        val kickoff = parseInstant(kickoffOverride ?: fixture.matchDate) ?: return
         val captured = Instant.now()
         if (!captured.isBefore(kickoff)) return
         val root = read(file)

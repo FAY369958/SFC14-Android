@@ -264,7 +264,8 @@ object Sfc14AutomaticForecastService {
                     modelForecast, components, activeWeightFit.weights
                 )
                 ForecastSnapshotStore.save(
-                    snapshotFile, issue.issue, fixture, rawEnsembleForecast, components
+                    snapshotFile, issue.issue, fixture, rawEnsembleForecast,
+                    components, kickoffOverride = cutoff
                 )
                 forecastsByNumber[fixture.number] = rawEnsembleForecast.calibrated(activeCalibrationFit)
                 val modelDescription =
