@@ -49,7 +49,7 @@ object OpenMatchdayCsvSource {
                 ?.takeIf { columns.size >= 6 && it.isNotBlank() }
                 .orEmpty()
             val code = folder.substringBefore('_')
-            val season = if (code in calendarYearCountries) "2026" else "2627"
+            val season = if (isCalendarYearCode(code)) "2026" else "2627"
             CompetitionFile(folder, season, leagueName, country)
         }.distinctBy { it.folder }.toList()
     }
@@ -137,7 +137,7 @@ object OpenMatchdayCsvSource {
             var year = seasonStartYear(currentSeasonCode)
             repeat(seasonsBack) {
                 year -= 1
-                add(if (folder.substringBefore('_') in calendarYearCountries) {
+                add(if (isCalendarYearCode(folder.substringBefore('_'))) {
                     year.toString()
                 } else {
                     "${(year % 100).toString().padStart(2, '0')}${((year + 1) % 100).toString().padStart(2, '0')}"
@@ -152,6 +152,9 @@ object OpenMatchdayCsvSource {
                 }
         }.distinctBy { it.matchId }
     }
+
+    private fun isCalendarYearCode(code: String): Boolean =
+        calendarYearCountries.any { code.startsWith(it) }
 
     private fun seasonStartYear(code: String): Int {
         if (code.matches(Regex("20\\d{2}"))) return code.toInt()
