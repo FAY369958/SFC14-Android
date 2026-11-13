@@ -103,6 +103,13 @@ object Sfc14AutomaticForecastService {
         "欧洲冠军杯" to "UEFA Champions League"
     )
 
+    private fun hasExactKickoff(raw: String): Boolean {
+        val value = raw.trim()
+        return value.endsWith("Z", true) ||
+            Regex("[+-]\\d{2}:?\\d{2}$").containsMatchIn(value) ||
+            Regex("20\\d{2}[-/]\\d{1,2}[-/]\\d{1,2}[ T]\\d{1,2}:\\d{2}").containsMatchIn(value)
+    }
+
     private fun safeCutoff(raw: String): String? {
         val value = raw.trim().replace('/', '-').replace(' ', 'T')
         if (value.endsWith("Z", true) ||
@@ -112,9 +119,15 @@ object Sfc14AutomaticForecastService {
             ?: return null
         val dateParts = match.groupValues[1].split('-')
         val date = "${dateParts[0]}-${dateParts[1].padStart(2, '0')}-${dateParts[2].padStart(2, '0')}"
-        // A date without a kickoff time is not sufficient for a strictly
-        // pre-match forecast or a frozen training snapshot. Fail closed.
-        if (match.groupValues[2].isBlank()) return null
+        // The official SFC14 endpoint in the user's original working app
+        // often publishes only startTime=yyyy-MM-dd. For a future match date,
+        // use China-local midnight as a conservative history cutoff. This is
+        // NOT represented as the real kickoff and is never saved as a blind-
+        // test snapshot (see hasExactKickoff). Same-day date-only fixtures are
+        // blocked because their started/not-started state cannot be verified.
+        if (match.groupValues[2].isBlank()) {
+            return "${date}T00:00:00+08:00"
+        }
         val hour = match.groupValues[2].toIntOrNull() ?: return null
         val minute = match.groupValues[3].toIntOrNull() ?: return null
         val second = match.groupValues[4].ifBlank { "00" }.toIntOrNull() ?: return null
@@ -298,11 +311,15 @@ object Sfc14AutomaticForecastService {
                     return@forEach
                 }
                 val kickoffInstant = MatchTime.parseInstant(cutoff)
-                    ?: error("官方开赛时间无法解析")
+                    ?: error("官方比赛时间无法解析")
+                val exactKickoff = hasExactKickoff(fixture.matchDate)
                 if (!kickoffInstant.isAfter(java.time.Instant.now())) {
-                    results += AutomaticFixtureResult(
-                        fixture, null, "比赛已开赛或开赛时间已过，禁止生成赛前预测"
-                    )
+                    val reason = if (exactKickoff) {
+                        "比赛已开赛或开赛时间已过，禁止生成赛前预测"
+                    } else {
+                        "官方只提供比赛日期，没有具体开赛时刻；比赛日期已到，无法确认是否已开赛"
+                    }
+                    results += AutomaticFixtureResult(fixture, null, reason)
                     return@forEach
                 }
                 val officialLeagueRows = officialHistory.asSequence()
@@ -357,7 +374,7 @@ object Sfc14AutomaticForecastService {
                         forecastsByNumber[fixture.number] = fallback
                         // Preserve odds-only fallback predictions in the same
                         // pre-kickoff ledger so complete rounds can be scored later.
-                        ForecastSnapshotStore.save(
+                        if (exactKickoff) ForecastSnapshotStore.save(
                             snapshotFile, issue.issue, fixture, fallback,
                             kickoffOverride = cutoff, rawForecast = fallback
                         )
@@ -373,11 +390,13 @@ object Sfc14AutomaticForecastService {
                             add("体彩历史接口失败：$it")
                         }
                     }.joinToString("；")
-                    val detail = if (fallback != null) {
+                    val dateNote = if (exactKickoff) "" else
+                        "；官方仅提供比赛日期，使用比赛日零点作为保守历史截止，不保存赛前盲测快照"
+                    val detail = (if (fallback != null) {
                         "赛前历史样本不足，采用官方胜平负赔率去水基线"
                     } else {
                         "开赛前可用完赛样本不足5场，官方赔率也不完整"
-                    } + if (sourceDiagnostics.isNotBlank()) "；数据接口诊断：$sourceDiagnostics" else ""
+                    }) + dateNote + if (sourceDiagnostics.isNotBlank()) "；数据接口诊断：$sourceDiagnostics" else ""
                     results += AutomaticFixtureResult(fixture, fallback, detail)
                     return@forEach
                 }
@@ -417,7 +436,10 @@ object Sfc14AutomaticForecastService {
                     modelForecast, components, activeWeightFit.weights
                 )
                 val finalForecast = rawEnsembleForecast.calibrated(activeCalibrationFit)
-                ForecastSnapshotStore.save(
+                // Date-only official schedules can support a conservative
+                // forecast for a future match date, but cannot prove exact
+                // pre-kickoff capture time. Never write those as blind-test rows.
+                if (exactKickoff) ForecastSnapshotStore.save(
                     snapshotFile, issue.issue, fixture, finalForecast,
                     components, kickoffOverride = cutoff, rawForecast = rawEnsembleForecast
                 )
@@ -443,7 +465,8 @@ object Sfc14AutomaticForecastService {
                     "；联赛历史样本：" + priorMatches.size + "场" +
                     "；权重训练样本：" + activeWeightFit.sampleCount +
                     "；平局校准样本：" + activeCalibrationFit.sampleCount +
-                    (if (activeCalibrationFit.applied) "（已启用）" else "（样本不足，未启用）")
+                    (if (activeCalibrationFit.applied) "（已启用）" else "（样本不足，未启用）") +
+                    (if (exactKickoff) "" else "；注意：官方仅提供比赛日期，未提供具体开赛时刻；本场不计入赛前盲测")
                 results += AutomaticFixtureResult(
                     fixture, forecastsByNumber[fixture.number], modelDescription
                 )
