@@ -41,12 +41,12 @@ object Sfc14PredictionApi {
     }
 
     /** Runs prediction for an already validated official 14-match issue. */
-    fun forecast(issue: OfficialSfcIssue, cacheDirectory: File): AutomaticSfc14Result {
+    fun forecast(issue: OfficialSfcIssue, cacheDirectory: File, onProgress: ((String) -> Unit)? = null): AutomaticSfc14Result {
         require(issue.fixtures.size == 14) { "API拒绝不完整的14场赛程" }
         require(issue.fixtures.map { it.number }.sorted() == (1..14).toList()) {
             "API拒绝场次缺失或重复的赛程"
         }
-        return Sfc14AutomaticForecastService.analyze(issue, cacheDirectory)
+        return Sfc14AutomaticForecastService.analyze(issue, cacheDirectory, onProgress)
     }
 
     /** Stable JSON response for UI, diagnostics, or a future HTTP adapter. */
