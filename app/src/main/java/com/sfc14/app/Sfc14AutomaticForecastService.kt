@@ -199,21 +199,25 @@ object Sfc14AutomaticForecastService {
                         )
                     }
                 } else emptyList()
-                val csvScheduled = if (csvMatches.isNotEmpty()) {
-                    resolveScheduledFixture(csvMatches, homeAlias, awayAlias, fixture.matchDate)
-                } else null
-                val openLigaResolved = if (csvScheduled == null) {
-                    loadOpenLigaHistory(
-                        wantedLeague, homeAlias, awayAlias, openLigaLeagues,
-                        openLigaRows
-                    )
-                } else null
-                val matches = openLigaResolved?.matches ?: csvMatches
+                // Keep both free result feeds when available. The official
+                // Sporttery kickoff remains the sole prediction cutoff; provider
+                // local times must never replace it.
+                val openLigaResolved = loadOpenLigaHistory(
+                    wantedLeague, homeAlias, awayAlias, openLigaLeagues, openLigaRows
+                )
                 val homeName = openLigaResolved?.homeName ?: homeAlias
                 val awayName = openLigaResolved?.awayName ?: awayAlias
-                val scheduled = if (openLigaResolved == null) csvScheduled else
-                    resolveScheduledFixture(matches, homeName, awayName, fixture.matchDate)
-                val cutoff = scheduled?.dateTime ?: safeCutoff(fixture.matchDate)
+                fun alignKnownFixtureTeam(raw: String, alias: String, resolved: String): String =
+                    if (raw.trim().equals(alias, true) || raw.trim().equals(resolved, true)) resolved
+                    else raw.trim()
+                val csvHistory = csvMatches.map { match ->
+                    match.copy(
+                        homeTeam = alignKnownFixtureTeam(match.homeTeam, homeAlias, homeName),
+                        awayTeam = alignKnownFixtureTeam(match.awayTeam, awayAlias, awayName)
+                    )
+                }
+                val matches = openLigaResolved?.matches.orEmpty() + csvHistory
+                val cutoff = safeCutoff(fixture.matchDate)
                 if (cutoff == null) {
                     val fallback = marketOnly(fixture)
                     if (fallback != null) forecastsByNumber[fixture.number] = fallback
@@ -256,7 +260,7 @@ object Sfc14AutomaticForecastService {
                         )
                     }.toList()
                 val historySourceLabel = buildList {
-                    if (csvMatches.isNotEmpty() && openLigaResolved == null) add("Open-Matchday多赛季")
+                    if (csvHistory.isNotEmpty()) add("Open-Matchday多赛季")
                     if (openLigaResolved != null) add("OpenLigaDB多赛季")
                     if (officialLeagueRows.isNotEmpty()) add("中国体彩网历史赛果")
                 }.distinct().joinToString(" + ").ifBlank { "免费历史源" }

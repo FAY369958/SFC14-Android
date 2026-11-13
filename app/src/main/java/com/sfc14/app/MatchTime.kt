@@ -31,7 +31,10 @@ object MatchTime {
         }
         val sourceDate = runCatching { LocalDate.parse(raw.take(10)) }.getOrNull() ?: return false
         val cutoffDate = runCatching { LocalDate.parse(target.take(10)) }.getOrNull() ?: return false
-        return sourceDate.isBefore(cutoffDate)
+        // Without a timezone, require a full calendar-day safety margin.
+        // This deliberately drops borderline recent rows rather than risking
+        // a result from after kickoff being treated as pre-match history.
+        return sourceDate.isBefore(cutoffDate.minusDays(1))
     }
 
     fun parseInstant(value: String?): Instant? {

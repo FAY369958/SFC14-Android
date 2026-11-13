@@ -186,7 +186,10 @@ object OpenLigaDbSource {
                 add(
                     OpenLigaMatch(
                         matchId = item.optInt("matchID", -1),
-                        dateTime = item.optString("matchDateTime").takeIf { it.isNotBlank() && it != "null" },
+                        dateTime = item.optString("matchDateTimeUTC")
+                            .takeIf { it.matches(Regex("^20\\d{2}-.*")) }
+                            ?: item.optString("matchDateTime")
+                                .takeIf { it.isNotBlank() && it != "null" },
                         leagueName = item.optString("leagueName").takeIf { it.isNotBlank() && it != "null" },
                         season = item.optInt("leagueSeason", season),
                         homeTeam = team1.optString("teamName"),
