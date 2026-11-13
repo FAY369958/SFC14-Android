@@ -38,10 +38,10 @@ object Sfc14EnsembleEngine {
         components["bivariate_poisson"] = scoreMatrix(
             poisson.expectedHomeGoals, poisson.expectedAwayGoals, shared, 0.0
         )
-        // The Skellam distribution is the exact goal-difference law induced by
-        // independent Poisson scores; summing the score matrix is equivalent.
-        components["skellam"] = scoreMatrix(
-            poisson.expectedHomeGoals, poisson.expectedAwayGoals, 0.0, 0.0
+        // Direct Skellam distribution for the goal difference, independently
+        // evaluated through the modified Bessel-I series.
+        components["skellam"] = skellamProbabilities(
+            poisson.expectedHomeGoals, poisson.expectedAwayGoals
         )
 
         // Gamma-Poisson posterior shrinkage of attack and defensive concession rates.
@@ -138,6 +138,48 @@ object Sfc14EnsembleEngine {
         }
         val total = hw + dr + aw
         return Triple(hw / total, dr / total, aw / total)
+    }
+
+    private fun skellamProbabilities(homeLambda: Double, awayLambda: Double): Triple<Double, Double, Double> {
+        val x = 2.0 * sqrt(homeLambda * awayLambda)
+        val scale = exp(-(homeLambda + awayLambda))
+        var home = 0.0
+        var draw = 0.0
+        var away = 0.0
+        for (difference in -40..40) {
+            val probability = scale *
+                exp(difference * 0.5 * ln(homeLambda / awayLambda)) *
+                modifiedBesselI(abs(difference), x)
+            when {
+                difference > 0 -> home += probability
+                difference == 0 -> draw += probability
+                else -> away += probability
+            }
+        }
+        val total = home + draw + away
+        return Triple(home / total, draw / total, away / total)
+    }
+
+    private fun modifiedBesselI(order: Int, x: Double): Double {
+        val half = x / 2.0
+        var term = if (order == 0) 1.0 else {
+            var denominator = 1.0
+            for (i in 1..order) denominator *= i
+            half.powInt(order) / denominator
+        }
+        var sum = term
+        for (m in 1..100) {
+            term *= (half * half) / (m.toDouble() * (m + order))
+            sum += term
+            if (term <= sum * 1e-14) break
+        }
+        return sum
+    }
+
+    private fun Double.powInt(power: Int): Double {
+        var result = 1.0
+        repeat(power) { result *= this }
+        return result
     }
 
     private fun poisson(lambda: Double): DoubleArray {
