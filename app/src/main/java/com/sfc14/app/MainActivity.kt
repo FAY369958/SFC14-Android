@@ -106,7 +106,20 @@ class MainActivity : Activity() {
         currentForecast = null
         Thread {
             try {
-                val issue = SportteryOfficialApiSource.fetchLatestIssue(File(cacheDir, "sfc14-data"))
+                val issue = SportteryOfficialApiSource.fetchLatestIssue(
+                    File(cacheDir, "sfc14-data")
+                ) { message ->
+                    runOnUiThread {
+                        status.text = message
+                        refreshButton.text = when {
+                            message.contains("公告备用源") -> "正在读取备用公告…"
+                            message.contains("读取在售期次") -> "正在读取官方期次…"
+                            message.contains("读取该期14场") -> "正在读取14场赛程…"
+                            message.contains("核对场次") -> "正在核对14场…"
+                            else -> "正在获取赛程…"
+                        }
+                    }
+                }
                 val dataDirectory = File(cacheDir, "sfc14-data").apply { mkdirs() }
                 runCatching {
                     assets.open("sfc14_matches.jsonl").use { input ->
