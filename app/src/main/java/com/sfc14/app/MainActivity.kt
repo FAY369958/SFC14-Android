@@ -179,12 +179,16 @@ class MainActivity : Activity() {
                 "1" -> "平局"
                 else -> "客胜"
             }
+            val sourceDetail = result.fixtures.firstOrNull {
+                it.fixture.number == pick.matchNumber
+            }?.detail.orEmpty()
             forecastBox.addView(TextView(this).apply {
                 text = pick.matchNumber.toString() + ". " + pick.homeTeam + " - " + pick.awayTeam +
                     "\n主胜 " + percent(forecast.homeWin) +
                     "   平局 " + percent(forecast.draw) +
                     "   客胜 " + percent(forecast.awayWin) +
-                    "\n单选：" + best
+                    "\n单选：" + best +
+                    "\n数据/模型：" + sourceDetail
                 textSize = 14f
                 setPadding(8, 10, 8, 10)
             })
