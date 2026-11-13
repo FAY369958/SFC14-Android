@@ -18,13 +18,14 @@ object SportteryOfficialApiSource {
         return try {
             fetchOnline(cacheDirectory)
         } catch (onlineError: Exception) {
-            val cached = cacheDirectory?.let { readCachedIssue(it) }
-            if (cached != null) return cached
             try {
+                // Prefer a fresh official announcement over an older API cache.
                 SportteryAnnouncementSource.fetchLatestIssue(cacheDirectory)
             } catch (fallbackError: Exception) {
+                val cached = cacheDirectory?.let { readCachedIssue(it) }
+                if (cached != null) return cached
                 throw IllegalStateException(
-                    "官方API联网失败，且无可用缓存/公告备用数据。API：${onlineError.message}；公告：${fallbackError.message}",
+                    "官方API联网失败，公告备用源也失败，且无缓存。API：${onlineError.message}；公告：${fallbackError.message}",
                     onlineError
                 )
             }
