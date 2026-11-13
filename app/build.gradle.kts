@@ -28,3 +28,11 @@ dependencies {
     testImplementation("org.json:json:20240303")
 }
 kotlin { jvmToolchain(17) }
+
+tasks.withType<org.gradle.api.tasks.testing.Test>().configureEach {
+    testLogging {
+        events("failed", "passed", "skipped")
+        showStandardStreams = true
+        exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL
+    }
+}
