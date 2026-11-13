@@ -328,9 +328,12 @@ object Sfc14AutomaticForecastService {
                     results += AutomaticFixtureResult(fixture, null, reason)
                     return@forEach
                 }
-                val officialLeagueRows = officialHistory.asSequence()
-                    .filter { it.league.equals(fixture.competition, ignoreCase = true) ||
-                        it.league.equals(wantedLeague, ignoreCase = true) }
+                // Team form must use the national team's matches across ALL
+                // competitions, not only the current fixture's competition.
+                // A country such as Germany may have recent friendlies, qualifiers
+                // and Nations League games; restricting to 欧国联 can leave fewer
+                // than five samples and suppress every prediction in a round.
+                val officialTeamRows = officialHistory.asSequence()
                     .filter { it.kickoff != null && it.homeGoals != null && it.awayGoals != null }
                     .map { row ->
                         fun resolvedHistoricalName(raw: String): String {
@@ -360,6 +363,19 @@ object Sfc14AutomaticForecastService {
                             awayGoals = row.awayGoals
                         )
                     }.toList()
+                val officialLeagueRows = officialTeamRows.filter {
+                    it.leagueName.equals(fixture.competition, ignoreCase = true) ||
+                        it.leagueName.equals(wantedLeague, ignoreCase = true)
+                }
+                val historySourceLabel = buildList {
+                    if (csvHistory.isNotEmpty()) add("Open-Matchday多赛季")
+                    if (bundledLeagueHistory.isNotEmpty()) add("用户提供历史数据库")
+                    if (openLigaResolved != null) add("OpenLigaDB多赛季")
+                    if (officialLeagueRows.isNotEmpty()) add("中国体彩网历史赛果")
+                }.distinct().joinToString(" + ").ifBlank { "免费历史源" }
+                val historyMatches = (matches + officialTeamRows).distinctBy {
+                    "${it.dateTime}|${it.homeTeam.lowercase()}|${it.awayTeam.lowercase()}|${it.homeGoals}|${it.awayGoals}"
+                }
                 val historySourceLabel = buildList {
                     if (csvHistory.isNotEmpty()) add("Open-Matchday多赛季")
                     if (bundledLeagueHistory.isNotEmpty()) add("用户提供历史数据库")
@@ -410,6 +426,8 @@ object Sfc14AutomaticForecastService {
 
                 val priorMatches = historyMatches.filter {
                     it.finished && it.homeGoals != null && it.awayGoals != null &&
+                        (it.leagueName.equals(fixture.competition, ignoreCase = true) ||
+                            it.leagueName.equals(wantedLeague, ignoreCase = true)) &&
                         MatchTime.isStrictlyBefore(it.dateTime, cutoff)
                 }
                 val leagueAverage = if (priorMatches.size >= 10) {
