@@ -127,7 +127,7 @@ object SportteryAnnouncementSource {
                     // as candidates too; the strict issue + 14-row parser below
                     // is the authority and rejects unrelated articles.
                     val isDatedArticle = href.matches(
-                        Regex("https://(www\\\\.)?wztc\\\\.cn/system/20\\\\d{2}/\\\\d{2}/\\\\d{2}/\\\\d+\\\\.shtml")
+                        Regex("https://(www\\.)?wztc\\.cn/system/20\\d{2}/\\d{2}/\\d{2}/\\d+\\.shtml")
                     )
                     if ((looksLikeNotice || isDatedArticle) && isMirrorUrl(href)) candidates += href
                 }
