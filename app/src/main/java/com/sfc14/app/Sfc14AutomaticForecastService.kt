@@ -135,17 +135,21 @@ object Sfc14AutomaticForecastService {
     fun analyze(issue: OfficialSfcIssue, cacheDirectory: File): AutomaticSfc14Result {
         require(issue.fixtures.size == 14)
         OpenLigaDbSource.configurePersistentCache(File(cacheDirectory, "openligadb"))
-        val competitions = runCatching {
+        val competitionIndexResult = runCatching {
             OpenMatchdayCsvSource.fetchCompetitionIndex(cacheDirectory)
-        }.getOrDefault(emptyList())
+        }
+        val competitions = competitionIndexResult.getOrDefault(emptyList())
         val csvCache = File(cacheDirectory, "competitions")
         val rowsByFolder = mutableMapOf<String, List<OpenLigaMatch>>()
-        val openLigaLeagues by lazy { runCatching { OpenLigaDbSource.fetchAvailableLeagues() }.getOrDefault(emptyList()) }
-        val openLigaRows = mutableMapOf<String, List<OpenLigaMatch>>()
-        val officialHistory by lazy {
-            runCatching { SportteryOfficialHistorySource.fetchHistoricalMatches(cacheDirectory, 500) }
-                .getOrDefault(emptyList())
+        val openLigaLeagueResult by lazy {
+            runCatching { OpenLigaDbSource.fetchAvailableLeagues() }
         }
+        val openLigaLeagues by lazy { openLigaLeagueResult.getOrDefault(emptyList()) }
+        val openLigaRows = mutableMapOf<String, List<OpenLigaMatch>>()
+        val officialHistoryResult by lazy {
+            runCatching { SportteryOfficialHistorySource.fetchHistoricalMatches(cacheDirectory, 500) }
+        }
+        val officialHistory by lazy { officialHistoryResult.getOrDefault(emptyList()) }
         val snapshotFile = File(cacheDirectory, "forecast_snapshots.json")
         // All model training for this issue is frozen before its earliest
         // scheduled kickoff, preventing later matches in the same round from leaking.
@@ -279,10 +283,23 @@ object Sfc14AutomaticForecastService {
                 if (homeHistory == null || awayHistory == null) {
                     val fallback = marketOnly(fixture)
                     if (fallback != null) forecastsByNumber[fixture.number] = fallback
-                    results += AutomaticFixtureResult(
-                        fixture, fallback,
-                        if (fallback != null) "赛前历史样本不足，采用官方胜平负赔率去水基线" else "开赛前可用完赛样本不足5场，官方赔率也不完整"
-                    )
+                    val sourceDiagnostics = buildList {
+                        competitionIndexResult.exceptionOrNull()?.message?.let {
+                            add("Open-Matchday目录失败：$it")
+                        }
+                        openLigaLeagueResult.exceptionOrNull()?.message?.let {
+                            add("OpenLigaDB联赛目录失败：$it")
+                        }
+                        officialHistoryResult.exceptionOrNull()?.message?.let {
+                            add("体彩历史接口失败：$it")
+                        }
+                    }.joinToString("；")
+                    val detail = if (fallback != null) {
+                        "赛前历史样本不足，采用官方胜平负赔率去水基线"
+                    } else {
+                        "开赛前可用完赛样本不足5场，官方赔率也不完整"
+                    } + if (sourceDiagnostics.isNotBlank()) "；数据接口诊断：$sourceDiagnostics" else ""
+                    results += AutomaticFixtureResult(fixture, fallback, detail)
                     return@forEach
                 }
 
