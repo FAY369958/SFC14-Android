@@ -67,7 +67,7 @@ object SportteryAnnouncementSource {
         require(candidates.isNotEmpty()) { "官方公告列表暂时无法读取或页面结构已变化" }
 
         var lastError: Exception? = null
-        for (articleUrl in candidateList) {
+        for (articleUrl in candidates) {
             try {
                 val html = getHtml(articleUrl)
                 val issues = issuePattern.findAll(Jsoup.parse(html).text())
@@ -135,7 +135,7 @@ object SportteryAnnouncementSource {
         }
 
         var lastError: Exception? = null
-        for (articleUrl in candidates) {
+        for (articleUrl in candidateList) {
             try {
                 val html = getMirrorHtml(articleUrl)
                 val text = Jsoup.parse(html).text()
