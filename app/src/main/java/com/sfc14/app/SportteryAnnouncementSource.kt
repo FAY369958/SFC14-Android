@@ -180,22 +180,14 @@ object SportteryAnnouncementSource {
 
     private fun getHtml(address: String): String {
         require(isOfficialUrl(address)) { "非官方域名" }
-        val connection = (URL(address).openConnection() as HttpURLConnection).apply {
-            requestMethod = "GET"
-            connectTimeout = 10_000
-            readTimeout = 15_000
-            instanceFollowRedirects = true
-            setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android 12) AppleWebKit/537.36 Chrome/120 Mobile Safari/537.36")
-            setRequestProperty("Accept", "text/html,application/xhtml+xml")
-        }
-        try {
-            val status = connection.responseCode
-            require(isOfficialUrl(connection.url.toString())) { "官方公告跳转到了非官方域名，已阻止读取" }
-            require(status in 200..299) { "官方公告请求失败：HTTP $status" }
-            return connection.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
-        } finally {
-            connection.disconnect()
-        }
+        return Sfc14Http.getText(
+            address = address,
+            accept = "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+            userAgent = "Mozilla/5.0 (Linux; Android 12) AppleWebKit/537.36 Chrome/120 Mobile Safari/537.36",
+            connectTimeoutMs = 15_000,
+            readTimeoutMs = 20_000,
+            requireOfficialSportteryHost = true
+        )
     }
 
     private fun isOfficialUrl(address: String): Boolean = try {
