@@ -10,15 +10,16 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 
 /**
- * Stores immutable pre-kickoff probability snapshots. Historical results are
- * joined by official issue + match number only after they are published.
+ * Stores the latest available pre-kickoff probability snapshot for each match.
+ * A snapshot may refresh before kickoff and is frozen once kickoff passes.
+ * Historical results are joined by official issue + match number only after publication.
  * Rows without a trustworthy kickoff instant or captured-before-kickoff time
  * are excluded from calibration.
  */
 object ForecastSnapshotStore {
     private val chinaZone = ZoneId.of("Asia/Shanghai")
 
-    /** Attach official outcomes to old snapshots; predictions themselves stay immutable. */
+    /** Attach official outcomes to snapshots; their stored pre-match probabilities are not changed. */
     fun resolveActuals(file: File, results: List<OfficialHistoricalMatch>) {
         val root = read(file)
         val actualByKey = results.mapNotNull { row ->
