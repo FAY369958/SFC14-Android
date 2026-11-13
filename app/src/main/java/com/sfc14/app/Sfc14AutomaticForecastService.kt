@@ -146,9 +146,14 @@ object Sfc14AutomaticForecastService {
         val snapshotFile = File(cacheDirectory, "forecast_snapshots.json")
         // All model training for this issue is frozen before its earliest
         // scheduled kickoff, preventing later matches in the same round from leaking.
-        val issueTrainingCutoff = issue.fixtures.mapNotNull { fixture ->
+        val issueKickoffs = issue.fixtures.mapNotNull { fixture ->
             safeCutoff(fixture.matchDate)?.let { MatchTime.parseInstant(it) }
-        }.minOrNull()
+        }
+        // If even one kickoff is unknown, do not train on snapshots from a
+        // potentially earlier match in this same issue.
+        val issueTrainingCutoff = issueKickoffs
+            .takeIf { it.size == issue.fixtures.size }
+            ?.minOrNull()
         val snapshotsResolved by lazy {
             ForecastSnapshotStore.resolveActuals(snapshotFile, officialHistory)
         }

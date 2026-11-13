@@ -46,6 +46,7 @@ object ForecastSnapshotStore {
         trainingCutoff: Instant?,
         learnedWeights: Map<String, Double>
     ): DrawCalibrationFit {
+        if (trainingCutoff == null) return DrawProbabilityCalibrator.fit(emptyList())
         val root = read(file)
         val rows = mutableListOf<DrawCalibrationRow>()
         for (i in 0 until root.length()) {
@@ -78,6 +79,7 @@ object ForecastSnapshotStore {
 
     /** Learns component weights only from already resolved, pre-kickoff snapshots. */
     fun fitWeights(file: File, trainingCutoff: Instant? = null): EnsembleWeightFit {
+        if (trainingCutoff == null) return EnsembleWeightFit(emptyMap(), 0, false)
         val root = read(file)
         val rows = mutableListOf<EnsembleTrainingRow>()
         for (i in 0 until root.length()) {
