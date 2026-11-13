@@ -230,6 +230,8 @@ object Sfc14AutomaticForecastService {
             runCatching { SportteryOfficialHistorySource.fetchHistoricalMatches(cacheDirectory, 500) }
         }
         val officialHistory by lazy { officialHistoryResult.getOrDefault(emptyList()) }
+        // Imported archive contributes final scores only, never archived odds.
+        val bundledHistory = Sfc14BundledDatasetSource.read(File(cacheDirectory, "bundled_matches.jsonl"))
         val snapshotFile = File(cacheDirectory, "forecast_snapshots.json")
         // All model training for this issue is frozen before its earliest
         // scheduled kickoff, preventing later matches in the same round from leaking.
@@ -299,7 +301,11 @@ object Sfc14AutomaticForecastService {
                         awayTeam = alignKnownFixtureTeam(match.awayTeam, awayAlias, awayName)
                     )
                 }
-                val matches = openLigaResolved?.matches.orEmpty() + csvHistory
+                val bundledLeagueHistory = bundledHistory.filter { row ->
+                    row.leagueName.equals(fixture.competition, ignoreCase = true) ||
+                        row.leagueName.equals(wantedLeague, ignoreCase = true)
+                }
+                val matches = openLigaResolved?.matches.orEmpty() + csvHistory + bundledLeagueHistory
                 val cutoff = safeCutoff(fixture.matchDate)
                 if (cutoff == null) {
                     // A market-only pick still needs a trustworthy kickoff time:
@@ -356,6 +362,7 @@ object Sfc14AutomaticForecastService {
                     }.toList()
                 val historySourceLabel = buildList {
                     if (csvHistory.isNotEmpty()) add("Open-Matchday多赛季")
+                    if (bundledLeagueHistory.isNotEmpty()) add("用户提供历史数据库")
                     if (openLigaResolved != null) add("OpenLigaDB多赛季")
                     if (officialLeagueRows.isNotEmpty()) add("中国体彩网历史赛果")
                 }.distinct().joinToString(" + ").ifBlank { "免费历史源" }
