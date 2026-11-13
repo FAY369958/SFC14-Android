@@ -30,7 +30,6 @@ internal object Sfc14Http {
                     useCaches = false
                     setRequestProperty("User-Agent", userAgent)
                     setRequestProperty("Accept", accept)
-                    setRequestProperty("Accept-Encoding", "gzip")
                     setRequestProperty("Connection", "close")
                 }
             } catch (error: Exception) {
