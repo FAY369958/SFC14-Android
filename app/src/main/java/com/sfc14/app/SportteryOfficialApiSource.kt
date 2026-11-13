@@ -74,7 +74,7 @@ object SportteryOfficialApiSource {
                 issue = issue, number = number,
                 competition = item.optString("matchName").trim(),
                 homeTeam = home, awayTeam = away,
-                matchDate = normalizeDate(item.optString("startTime")),
+                matchDate = extractKickoff(item),
                 homeOdds = parseOdds(item, "h"),
                 drawOdds = parseOdds(item, "d"),
                 awayOdds = parseOdds(item, "a")
@@ -84,6 +84,44 @@ object SportteryOfficialApiSource {
             "官方接口第${issue}期未返回完整14场（识别到${fixtures.size}场）"
         }
         return OfficialSfcIssue(issue, fixtures.sortedBy { it.number }, "$BASE?param=$PARAM&lotteryDrawNum=$issue")
+    }
+
+    /**
+     * Sporttery has exposed kickoff under different field names across API
+     * revisions. Read only explicit date/time fields from the official fixture
+     * object; never synthesize a kickoff from the issue date or another source.
+     */
+    internal fun extractKickoff(item: JSONObject): String {
+        val dateTimeKeys = listOf(
+            "startTime", "matchDateTime", "matchStartTime", "kickoffTime",
+            "gameDateTime", "matchStartDateTime", "scheduleTime"
+        )
+        for (key in dateTimeKeys) {
+            val raw = item.optString(key).trim()
+            if (raw.isNotBlank() && raw != "null") {
+                val normalized = normalizeDate(raw)
+                if (normalized.length >= 16) return normalized
+            }
+        }
+        val date = listOf("matchDate", "gameDate", "startDate", "date")
+            .firstNotNullOfOrNull { key -> item.optString(key).trim().takeIf { it.isNotBlank() && it != "null" } }
+        val time = listOf("matchTime", "gameTime", "startTimeStr", "kickoff")
+            .firstNotNullOfOrNull { key -> item.optString(key).trim().takeIf { it.isNotBlank() && it != "null" } }
+        if (date != null && time != null) {
+            val datePart = normalizeDate(date).take(10)
+            val timeMatch = Regex("(\\d{1,2}:\\d{2})(?::(\\d{2}))?").find(time)
+            if (datePart.length == 10 && timeMatch != null) {
+                val clock = timeMatch.groupValues[1].let { if (it.length == 4) "0$it" else it }
+                val seconds = timeMatch.groupValues[2].ifBlank { "00" }
+                return "${datePart}T${clock}:${seconds}"
+            }
+        }
+        // Last resort: inspect nested official fields, but still require a full
+        // timestamp. Date-only values deliberately remain date-only.
+        val nested = item.keys().asSequence().mapNotNull { key -> item.optJSONObject(key) }
+            .mapNotNull { child -> extractKickoff(child).takeIf { it.length >= 16 } }
+            .firstOrNull()
+        return nested ?: date?.let(::normalizeDate).orEmpty()
     }
 
     private fun parseOdds(item: JSONObject, key: String): Double? {
