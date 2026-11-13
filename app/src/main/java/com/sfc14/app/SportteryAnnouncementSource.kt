@@ -67,7 +67,7 @@ object SportteryAnnouncementSource {
         require(candidates.isNotEmpty()) { "官方公告列表暂时无法读取或页面结构已变化" }
 
         var lastError: Exception? = null
-        for (articleUrl in candidates) {
+        for (articleUrl in candidateList) {
             try {
                 val html = getHtml(articleUrl)
                 val issues = issuePattern.findAll(Jsoup.parse(html).text())
@@ -97,19 +97,42 @@ object SportteryAnnouncementSource {
      * strict 14-fixture parser and issue checks used for the official site.
      */
     private fun fetchLatestIssueFromMirror(cacheDirectory: File?): OfficialSfcIssue {
-        val index = getMirrorHtml(MIRROR_INDEX_URL)
-        val doc = Jsoup.parse(index, MIRROR_INDEX_URL)
-        val candidates = doc.select("a[href]").mapNotNull { a ->
-            // Some mobile mirrors put the visible headline in a parent node or
-            // title attribute instead of the anchor text. Inspect all three.
-            val title = listOf(a.text(), a.attr("title"), a.parent()?.text().orEmpty())
-                .joinToString(" ").replace(Regex("\\s+"), " ").trim()
-            val href = a.absUrl("href")
-            if (title.contains("足球彩票") &&
-                title.contains("竞猜场次安排") && isMirrorUrl(href)
-            ) href else null
-        }.distinct().take(8)
-        require(candidates.isNotEmpty()) { "体彩省级转载列表没有找到最新足球彩票赛程通知" }
+        // The site exposes both a section index and a static index.shtml page;
+        // some CDN edges serve different cached variants for the two URLs.
+        val indexPages = listOf(
+            MIRROR_INDEX_URL,
+            "https://www.wztc.cn/zczq/index.shtml",
+            "https://www.wztc.cn/"
+        )
+        val candidates = linkedSetOf<String>()
+        val diagnostics = mutableListOf<String>()
+        for (indexUrl in indexPages) {
+            try {
+                val index = getMirrorHtml(indexUrl)
+                val doc = Jsoup.parse(index, indexUrl)
+                val anchors = doc.select("a[href]")
+                diagnostics += "$indexUrl anchors=${anchors.size}"
+                anchors.forEach { a ->
+                    // Headlines may be nested in spans or exposed only through
+                    // title/parent attributes on the mobile and desktop skins.
+                    val title = listOf(
+                        a.text(), a.attr("title"), a.parent()?.text().orEmpty(),
+                        a.parent()?.parent()?.text().orEmpty(), a.outerHtml()
+                    ).joinToString(" ").replace(Regex("\\s+"), " ").trim()
+                    val href = a.absUrl("href")
+                    if (title.contains("足球彩票") &&
+                        (title.contains("场次安排") || title.contains("竞猜场次")) &&
+                        isMirrorUrl(href)
+                    ) candidates += href
+                }
+            } catch (error: Exception) {
+                diagnostics += "$indexUrl error=${error.message}"
+            }
+        }
+        val candidateList = candidates.toList().take(12)
+        require(candidateList.isNotEmpty()) {
+            "体彩转载列表未识别到赛程通知；" + diagnostics.joinToString("；")
+        }
 
         var lastError: Exception? = null
         for (articleUrl in candidates) {
