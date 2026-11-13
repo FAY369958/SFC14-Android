@@ -297,6 +297,14 @@ object Sfc14AutomaticForecastService {
                     )
                     return@forEach
                 }
+                val kickoffInstant = MatchTime.parseInstant(cutoff)
+                    ?: error("官方开赛时间无法解析")
+                if (!kickoffInstant.isAfter(java.time.Instant.now())) {
+                    results += AutomaticFixtureResult(
+                        fixture, null, "比赛已开赛或开赛时间已过，禁止生成赛前预测"
+                    )
+                    return@forEach
+                }
                 val officialLeagueRows = officialHistory.asSequence()
                     .filter { it.league.equals(fixture.competition, ignoreCase = true) ||
                         it.league.equals(wantedLeague, ignoreCase = true) }
