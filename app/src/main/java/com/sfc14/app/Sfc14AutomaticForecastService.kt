@@ -112,8 +112,14 @@ object Sfc14AutomaticForecastService {
             ?: return null
         val dateParts = match.groupValues[1].split('-')
         val date = "${dateParts[0]}-${dateParts[1].padStart(2, '0')}-${dateParts[2].padStart(2, '0')}"
-        if (match.groupValues[2].isBlank()) return "${date}T00:00:00"
-        return "${date}T${match.groupValues[2].padStart(2, '0')}:${match.groupValues[3]}:${match.groupValues[4].ifBlank { "00" }}"
+        // A date without a kickoff time is not sufficient for a strictly
+        // pre-match forecast or a frozen training snapshot. Fail closed.
+        if (match.groupValues[2].isBlank()) return null
+        val hour = match.groupValues[2].toIntOrNull() ?: return null
+        val minute = match.groupValues[3].toIntOrNull() ?: return null
+        val second = match.groupValues[4].ifBlank { "00" }.toIntOrNull() ?: return null
+        if (hour !in 0..23 || minute !in 0..59 || second !in 0..59) return null
+        return "${date}T${hour.toString().padStart(2, '0')}:${minute.toString().padStart(2, '0')}:${second.toString().padStart(2, '0')}"
     }
 
     private data class OpenLigaHistory(
