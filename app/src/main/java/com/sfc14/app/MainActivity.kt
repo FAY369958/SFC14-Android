@@ -32,7 +32,7 @@ class MainActivity : Activity() {
             setTypeface(null, Typeface.BOLD)
         })
         root.addView(TextView(this).apply {
-            text = "免费官方公告读取｜14场单选 / 任选9单选｜不需要手动填写概率"
+            text = "免费官方赛程/赔率/历史数据｜14场单选 / 任选9单选｜不需要手动填写概率"
             textSize = 13f
             setPadding(0, 6, 0, 12)
         })
@@ -100,8 +100,8 @@ class MainActivity : Activity() {
 
     private fun loadLatestIssue() {
         refreshButton.isEnabled = false
-        refreshButton.text = "正在读取官方公告…"
-        status.text = "正在连接中国竞彩网，自动查找最新传统足彩期次。"
+        refreshButton.text = "正在读取官方接口…"
+        status.text = "正在连接中国竞彩网官方接口，自动查找最新传统足彩期次。"
         predictionStatus.text = "正在自动下载免费赛事数据并计算赛前概率。"
         currentForecast = null
         Thread {
