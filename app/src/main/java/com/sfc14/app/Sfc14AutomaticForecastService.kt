@@ -264,9 +264,10 @@ object Sfc14AutomaticForecastService {
                 forecastsByNumber[fixture.number] = rawEnsembleForecast.calibrated(calibrationFit)
                 results += AutomaticFixtureResult(
                     fixture, forecastsByNumber[fixture.number],
-                    "泊松 + Dixon-Coles + 双变量泊松 + Skellam + 贝叶斯攻防 + Elo"
+                    "多模型初始等权融合：泊松 + Dixon-Coles + 双变量泊松 + Skellam + 贝叶斯攻防 + Elo"
                         + if (marketOnly(fixture) != null) " + Shin赔率去水" else ""
                         + if (calibrationFit.applied) " + 历史冻结样本平局校准" else ""
+                        + "（权重尚待独立盲测优化）"
                 )
             } catch (error: Exception) {
                 results += AutomaticFixtureResult(
