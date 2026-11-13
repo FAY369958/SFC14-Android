@@ -141,7 +141,7 @@ object Sfc14EnsembleEngine {
             if (h.isBlank() || a.isBlank()) continue
             val rh = ratings[h] ?: 1500.0
             val ra = ratings[a] ?: 1500.0
-            val expected = 1.0 / (1.0 + 10.0.pow10(-((rh + 55.0 - ra) / 400.0)))
+            val expected = 1.0 / (1.0 + Math.pow(10.0, -((rh + 55.0 - ra) / 400.0)))
             val actual = when {
                 m.homeGoals!! > m.awayGoals!! -> 1.0
                 m.homeGoals == m.awayGoals -> 0.5
@@ -156,8 +156,6 @@ object Sfc14EnsembleEngine {
         val ra = ratings[awayKey] ?: return null
         return 1.0 / (1.0 + 10.0.pow10(-((rh + 55.0 - ra) / 400.0)))
     }
-
-    private fun Double.pow10(): Double = Math.pow(10.0, this)
 
     /** Shin's insider-trading correction solved by bisection on z. */
     private fun shinProbabilities(odds: Triple<Double?, Double?, Double?>): Triple<Double, Double, Double>? {
