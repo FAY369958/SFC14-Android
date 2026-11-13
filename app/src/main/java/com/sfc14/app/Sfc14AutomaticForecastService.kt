@@ -194,15 +194,14 @@ object Sfc14AutomaticForecastService {
         val issueTrainingCutoff = issueKickoffs
             .takeIf { it.size == issue.fixtures.size }
             ?.minOrNull()
-        val snapshotsResolved by lazy {
-            ForecastSnapshotStore.resolveActuals(snapshotFile, officialHistory)
-        }
+        // Resolve published outcomes before any fixture can early-return to
+        // an odds-only fallback; this also keeps the local rolling blind-test
+        // ledger current even when today's free history coverage is incomplete.
+        ForecastSnapshotStore.resolveActuals(snapshotFile, officialHistory)
         val weightFit by lazy {
-            snapshotsResolved
             ForecastSnapshotStore.fitWeights(snapshotFile, issueTrainingCutoff)
         }
         val calibrationFit by lazy {
-            snapshotsResolved
             ForecastSnapshotStore.fitDrawCalibration(snapshotFile, issueTrainingCutoff)
         }
         val results = mutableListOf<AutomaticFixtureResult>()
