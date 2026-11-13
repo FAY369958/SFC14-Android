@@ -76,7 +76,6 @@ object Sfc14AutomaticForecastService {
         val csvCache = File(cacheDirectory, "competitions")
         val rowsByFolder = mutableMapOf<String, List<OpenLigaMatch>>()
         val results = mutableListOf<AutomaticFixtureResult>()
-        val historyInputs = mutableListOf<FixtureHistoryInput>()
         val forecastsByNumber = mutableMapOf<Int, Forecast>()
         fun marketOnly(f: OfficialSfcFixture): Forecast? {
             val odds = listOf(f.homeOdds, f.drawOdds, f.awayOdds)
@@ -168,15 +167,20 @@ object Sfc14AutomaticForecastService {
                         (2.0 * priorMatches.size)
                 } else 1.35
 
-                historyInputs += FixtureHistoryInput(
-                    fixture = fixture,
+                val modelForecast = Sfc14ForecastEngine.predictFromHistory(
+                    issue = issue.issue,
+                    matchNumber = fixture.number,
+                    homeTeam = fixture.homeTeam,
+                    awayTeam = fixture.awayTeam,
                     homeHistory = homeHistory.copy(teamName = fixture.homeTeam),
                     awayHistory = awayHistory.copy(teamName = fixture.awayTeam),
                     leagueAverageGoals = leagueAverage.coerceIn(0.7, 2.2)
                 )
+                forecastsByNumber[fixture.number] = blendWithMarket(modelForecast, fixture)
                 results += AutomaticFixtureResult(
-                    fixture, null,
-                    "赛程、球队和开赛前历史样本已匹配"
+                    fixture, forecastsByNumber[fixture.number],
+                    if (marketOnly(fixture) != null) "赛前历史泊松模型 + 官方赔率等权融合"
+                    else "赛前历史泊松模型"
                 )
             } catch (error: Exception) {
                 results += AutomaticFixtureResult(
