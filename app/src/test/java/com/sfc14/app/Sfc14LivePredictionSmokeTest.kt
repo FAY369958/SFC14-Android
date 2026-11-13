@@ -1,0 +1,56 @@
+package com.sfc14.app
+
+import java.io.File
+import java.nio.file.Files
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/**
+ * End-to-end online smoke test. It deliberately uses the same automatic
+ * official-issue -> kickoff enrichment -> free history -> ensemble pipeline
+ * as the Android app. A build is not considered prediction-ready unless all
+ * 14 fixtures receive pre-kickoff probabilities and both single-pick slips
+ * can be assembled.
+ */
+class Sfc14LivePredictionSmokeTest {
+    @Test
+    fun latestOfficialIssueProducesFourteenAutomaticPredictionsAndNinePickSlip() {
+        val cache = Files.createTempDirectory("sfc14-live-smoke").toFile()
+        try {
+            val issue = SportteryOfficialApiSource.fetchLatestIssue(cache)
+            assertEquals("官方期次必须返回完整14场", 14, issue.fixtures.size)
+            assertEquals("官方场次编号必须完整", (1..14).toList(), issue.fixtures.map { it.number })
+
+            val result = Sfc14AutomaticForecastService.analyze(issue, cache)
+            val predicted = result.fixtures.count { it.forecast != null }
+            val failures = result.fixtures.filter { it.forecast == null }
+                .joinToString("\n") { "${it.fixture.number}. ${it.fixture.homeTeam} - ${it.fixture.awayTeam}: ${it.detail}" }
+
+            println("LIVE_SFC14_ISSUE=${result.issue}")
+            println("LIVE_SFC14_PREDICTED=$predicted/14")
+            result.fixtures.forEach { item ->
+                val forecast = item.forecast ?: return@forEach
+                println(
+                    "LIVE_SFC14_PICK=${item.fixture.number}|${item.fixture.homeTeam}-${item.fixture.awayTeam}|" +
+                        "${forecast.bestPick}|${"%.4f".format(forecast.homeWin)}|" +
+                        "${"%.4f".format(forecast.draw)}|${"%.4f".format(forecast.awayWin)}"
+                )
+            }
+            println("LIVE_SFC14_KICKOFF_DIAGNOSTIC=${SportteryOfficialApiSource.lastKickoffEnrichmentDiagnostic}")
+            if (failures.isNotBlank()) println("LIVE_SFC14_FAILURES:\n$failures")
+
+            assertEquals("必须为全部14场生成可核验的赛前概率：\n$failures", 14, predicted)
+            assertNotNull("14场单选方案必须自动生成", result.selection)
+            assertEquals(14, result.selection!!.all14.size)
+            assertEquals("任选9必须自动选出概率最高的9场", 9, result.selection!!.best9.size)
+            result.selection!!.all14.forEach { pick ->
+                val p = listOf(pick.forecast.homeWin, pick.forecast.draw, pick.forecast.awayWin)
+                assertTrue("第${pick.matchNumber}场概率必须有效且归一化", p.all { it.isFinite() && it in 0.0..1.0 } && kotlin.math.abs(p.sum() - 1.0) < 0.002)
+            }
+        } finally {
+            cache.deleteRecursively()
+        }
+    }
+}
