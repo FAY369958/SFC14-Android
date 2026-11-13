@@ -146,7 +146,8 @@ object Sfc14AutomaticForecastService {
         homeAlias: String,
         awayAlias: String,
         available: List<OpenLigaLeague>,
-        cache: MutableMap<String, List<OpenLigaMatch>>
+        cache: MutableMap<String, List<OpenLigaMatch>>,
+        teamCache: MutableMap<String, List<OpenLigaTeam>>
     ): OpenLigaHistory? = runCatching {
         val key = wantedLeague.trim().lowercase()
         // OpenLigaDB's display names differ slightly from common competition
@@ -195,8 +196,10 @@ object Sfc14AutomaticForecastService {
         }.distinctBy { it.matchId }
         // A promoted/relegated team may be absent from the newest season's roster.
         val teamCatalogues = seasons.flatMap { season ->
-            runCatching { OpenLigaDbSource.fetchAvailableTeams(shortcut, season) }
-                .getOrDefault(emptyList())
+            teamCache.getOrPut("${shortcut}_${season}") {
+                runCatching { OpenLigaDbSource.fetchAvailableTeams(shortcut, season) }
+                    .getOrDefault(emptyList())
+            }
         }
         fun resolveAcrossSeasons(alias: String): String? {
             val matches = teamCatalogues.mapNotNull {
@@ -212,13 +215,15 @@ object Sfc14AutomaticForecastService {
         OpenLigaHistory(allMatches, home, away)
     }.getOrNull()
 
-    fun analyze(issue: OfficialSfcIssue, cacheDirectory: File): AutomaticSfc14Result {
+    fun analyze(issue: OfficialSfcIssue, cacheDirectory: File, onProgress: ((String) -> Unit)? = null): AutomaticSfc14Result {
         require(issue.fixtures.size == 14)
         OpenLigaDbSource.configurePersistentCache(File(cacheDirectory, "openligadb"))
+        onProgress?.invoke("正在读取免费赛事目录和历史数据缓存…")
         val competitionIndexResult = runCatching {
             OpenMatchdayCsvSource.fetchCompetitionIndex(cacheDirectory)
         }
         val competitions = competitionIndexResult.getOrDefault(emptyList())
+        onProgress?.invoke("赛事目录读取完成，正在准备14场比赛的历史数据…")
         val csvCache = File(cacheDirectory, "competitions")
         val rowsByFolder = mutableMapOf<String, List<OpenLigaMatch>>()
         val openLigaLeagueResult by lazy {
@@ -226,7 +231,9 @@ object Sfc14AutomaticForecastService {
         }
         val openLigaLeagues by lazy { openLigaLeagueResult.getOrDefault(emptyList()) }
         val openLigaRows = mutableMapOf<String, List<OpenLigaMatch>>()
+        val openLigaTeams = mutableMapOf<String, List<OpenLigaTeam>>()
         val officialHistoryResult by lazy {
+            onProgress?.invoke("正在下载中国体彩网历史赛果…")
             runCatching { SportteryOfficialHistorySource.fetchHistoricalMatches(cacheDirectory, 500) }
         }
         val officialHistory by lazy { officialHistoryResult.getOrDefault(emptyList()) }
@@ -264,6 +271,7 @@ object Sfc14AutomaticForecastService {
             )
         }
         issue.fixtures.sortedBy { it.number }.forEach { fixture ->
+            onProgress?.invoke("正在分析第${fixture.number}/14场：${fixture.homeTeam} vs ${fixture.awayTeam}…")
             try {
                 val wantedLeague = competitionAliases[fixture.competition.trim()]
                     ?: fixture.competition.trim()
@@ -288,7 +296,7 @@ object Sfc14AutomaticForecastService {
                 // Sporttery kickoff remains the sole prediction cutoff; provider
                 // local times must never replace it.
                 val openLigaResolved = loadOpenLigaHistory(
-                    wantedLeague, homeAlias, awayAlias, openLigaLeagues, openLigaRows
+                    wantedLeague, homeAlias, awayAlias, openLigaLeagues, openLigaRows, openLigaTeams
                 )
                 val homeName = openLigaResolved?.homeName ?: homeAlias
                 val awayName = openLigaResolved?.awayName ?: awayAlias
@@ -506,6 +514,7 @@ object Sfc14AutomaticForecastService {
             if (forecast != null) item.copy(forecast = forecast) else item
         }
 
+        onProgress?.invoke("14场概率计算完成，正在生成14场与任选9单选方案…")
         return AutomaticSfc14Result(
             issue = issue.issue,
             fixtures = completedResults.sortedBy { it.fixture.number },
