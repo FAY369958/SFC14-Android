@@ -27,10 +27,8 @@ internal object Sfc14Http {
                     connectTimeout = connectTimeoutMs
                     readTimeout = readTimeoutMs
                     instanceFollowRedirects = true
-                    useCaches = false
                     setRequestProperty("User-Agent", userAgent)
                     setRequestProperty("Accept", accept)
-                    setRequestProperty("Connection", "close")
                 }
             } catch (error: Exception) {
                 throw IOException("请求地址无效：${URL(address).host}；${describe(error)}", error)
