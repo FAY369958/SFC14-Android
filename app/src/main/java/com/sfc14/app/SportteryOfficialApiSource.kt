@@ -83,7 +83,71 @@ object SportteryOfficialApiSource {
         require(fixtures.size == 14 && fixtures.map { it.number }.toSet().size == 14) {
             "官方接口第${issue}期未返回完整14场（识别到${fixtures.size}场）"
         }
-        return OfficialSfcIssue(issue, fixtures.sortedBy { it.number }, "$BASE?param=$PARAM&lotteryDrawNum=$issue")
+        // The traditional-football issue endpoint supplies the 14 official
+        // pairings, but some API revisions omit their kickoff timestamps.
+        // Enrich only by an exact two-team match from Sporttery's own live
+        // football schedule endpoint; never infer a date from the issue number.
+        val enrichedFixtures = enrichOfficialKickoffs(fixtures)
+        return OfficialSfcIssue(issue, enrichedFixtures.sortedBy { it.number }, "$BASE?param=$PARAM&lotteryDrawNum=$issue")
+    }
+
+    private fun enrichOfficialKickoffs(fixtures: List<OfficialSfcFixture>): List<OfficialSfcFixture> {
+        val schedule = runCatching {
+            val body = get("https://webapi.sporttery.cn/gateway/jc/football/getMatchListV1.qry?clientCode=3001")
+            val root = JSONObject(body)
+            require(root.optString("errorCode").isBlank() || root.optString("errorCode") == "0" || root.optBoolean("success")) {
+                "官方竞彩足球赛程接口返回错误"
+            }
+            val value = root.optJSONObject("value") ?: error("官方竞彩足球赛程缺少value")
+            val groups = value.optJSONArray("matchInfoList") ?: error("官方竞彩足球赛程缺少matchInfoList")
+            buildList {
+                for (i in 0 until groups.length()) {
+                    val group = groups.optJSONObject(i) ?: continue
+                    val sub = group.optJSONArray("subMatchList") ?: continue
+                    for (j in 0 until sub.length()) {
+                        val item = sub.optJSONObject(j) ?: continue
+                        val home = item.optString("homeTeamAllName").trim()
+                        val away = item.optString("awayTeamAllName").trim()
+                        val date = item.optString("matchDate").trim()
+                        val time = item.optString("matchTime").trim()
+                        val kickoff = officialScheduleKickoff(date, time) ?: continue
+                        if (home.isNotBlank() && away.isNotBlank()) add(Triple(home, away, kickoff))
+                    }
+                }
+            }
+        }.getOrElse { emptyList() }
+
+        if (schedule.isEmpty()) return fixtures
+        fun canonical(name: String): String {
+            val provider = VerifiedTeamAliases.providerName(name, VerifiedTeamAliases.bundled)
+            return provider.trim().lowercase()
+                .replace(Regex("[^\\p{L}\\p{N}]"), "")
+        }
+        return fixtures.map { fixture ->
+            if (fixture.matchDate.length >= 16) return@map fixture
+            val home = canonical(fixture.homeTeam)
+            val away = canonical(fixture.awayTeam)
+            val matches = schedule.filter { (scheduledHome, scheduledAway, _) ->
+                canonical(scheduledHome) == home && canonical(scheduledAway) == away
+            }
+            val kickoff = matches.map { it.third }.distinct().singleOrNull()
+            if (kickoff == null) fixture else fixture.copy(matchDate = kickoff)
+        }
+    }
+
+    private fun officialScheduleKickoff(dateRaw: String, timeRaw: String): String? {
+        val date = Regex("(20\\d{2})[-/](\\d{1,2})[-/](\\d{1,2})").find(dateRaw) ?: return null
+        val year = date.groupValues[1]
+        val month = date.groupValues[2].toIntOrNull()?.takeIf { it in 1..12 } ?: return null
+        val day = date.groupValues[3].toIntOrNull()?.takeIf { it in 1..31 } ?: return null
+        val time = Regex("(\\d{1,2}):(\\d{2})(?::(\\d{2}))?").find(timeRaw) ?: return null
+        val hour = time.groupValues[1].toIntOrNull()?.takeIf { it in 0..23 } ?: return null
+        val minute = time.groupValues[2].toIntOrNull()?.takeIf { it in 0..59 } ?: return null
+        val second = time.groupValues[3].ifBlank { "00" }.toIntOrNull()?.takeIf { it in 0..59 } ?: return null
+        // Sporttery schedule date/time is China Standard Time (UTC+08:00).
+        return "%04d-%02d-%02dT%02d:%02d:%02d+08:00".format(
+            java.util.Locale.US, year.toInt(), month, day, hour, minute, second
+        )
     }
 
     /**
