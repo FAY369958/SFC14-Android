@@ -289,8 +289,9 @@ object Sfc14EnsembleEngine {
         val ordered = matches.asSequence()
             .filter { it.finished && it.homeGoals != null && it.awayGoals != null }
             .mapNotNull { match ->
-                MatchTime.parseExplicitInstant(match.dateTime)?.let { instant -> match to instant }
+                MatchTime.parseInstant(match.dateTime)?.let { instant -> match to instant }
             }
+            .filter { (match, _) -> MatchTime.isStrictlyBefore(match.dateTime, cutoff) }
             .filter { (_, instant) -> instant.isBefore(cutoffInstant) }
             .sortedBy { it.second }
         for ((m, matchInstant) in ordered) {

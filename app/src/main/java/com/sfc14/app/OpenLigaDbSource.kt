@@ -186,8 +186,15 @@ object OpenLigaDbSource {
                 add(
                     OpenLigaMatch(
                         matchId = item.optInt("matchID", -1),
+                        // The provider explicitly labels this field UTC.
+                        // Append Z when its serialized value omits the offset.
                         dateTime = item.optString("matchDateTimeUTC")
                             .takeIf { it.matches(Regex("^20\\d{2}-.*")) }
+                            ?.let { utc ->
+                                if (utc.endsWith("Z", true) ||
+                                    Regex("[+-]\\d{2}:?\\d{2}$").containsMatchIn(utc)
+                                ) utc else "${utc.replace(' ', 'T')}Z"
+                            }
                             ?: item.optString("matchDateTime")
                                 .takeIf { it.isNotBlank() && it != "null" },
                         leagueName = item.optString("leagueName").takeIf { it.isNotBlank() && it != "null" },
