@@ -118,7 +118,7 @@ object ForecastSnapshotStore {
             val predictions = valid.map { it.first }
             val actual = valid.associate { it.first.matchNumber to it.second }
             val selection = runCatching { Sfc14Selection.create(predictions) }.getOrNull() ?: continue
-            rounds += selection to actual
+            rounds.add(selection to actual)
         }
         if (rounds.isEmpty()) return null
         return Sfc14Backtester.evaluate(rounds)

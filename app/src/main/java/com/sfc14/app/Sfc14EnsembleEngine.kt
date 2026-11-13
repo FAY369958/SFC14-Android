@@ -15,7 +15,7 @@ typealias Sfc14ModelProbabilities = Map<String, Triple<Double, Double, Double>>
  * forecasts whose outcomes are already known.
  */
 object Sfc14EnsembleEngine {
-    const val MODEL_VERSION = "2026.11.ensemble.7"
+    const val MODEL_VERSION = "2026.11.ensemble.8"
     private const val MAX_GOALS = 10
 
     fun componentProbabilities(
