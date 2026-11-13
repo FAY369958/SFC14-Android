@@ -376,15 +376,6 @@ object Sfc14AutomaticForecastService {
                 val historyMatches = (matches + officialTeamRows).distinctBy {
                     "${it.dateTime}|${it.homeTeam.lowercase()}|${it.awayTeam.lowercase()}|${it.homeGoals}|${it.awayGoals}"
                 }
-                val historySourceLabel = buildList {
-                    if (csvHistory.isNotEmpty()) add("Open-Matchday多赛季")
-                    if (bundledLeagueHistory.isNotEmpty()) add("用户提供历史数据库")
-                    if (openLigaResolved != null) add("OpenLigaDB多赛季")
-                    if (officialLeagueRows.isNotEmpty()) add("中国体彩网历史赛果")
-                }.distinct().joinToString(" + ").ifBlank { "免费历史源" }
-                val historyMatches = (matches + officialLeagueRows).distinctBy {
-                    "${it.dateTime}|${it.homeTeam.lowercase()}|${it.awayTeam.lowercase()}|${it.homeGoals}|${it.awayGoals}"
-                }
                 val homeHistory = OpenLigaDbSource.summarizeTeam(
                     historyMatches, homeName, cutoff, maxMatches = 10, minMatches = 5
                 )
