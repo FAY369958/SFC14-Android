@@ -37,7 +37,8 @@ object ForecastSnapshotStore {
             }
             val kickoff = parseInstant(item.optString("kickoff"))
             val captured = parseInstant(item.optString("capturedAt"))
-            if (actual != null && kickoff != null && captured != null && captured.isBefore(kickoff)) {
+            val compatibleModel = item.optString("modelVersion") == Sfc14EnsembleEngine.MODEL_VERSION
+            if (compatibleModel && actual != null && kickoff != null && captured != null && captured.isBefore(kickoff)) {
                 val h = item.optDouble("homeWin", Double.NaN)
                 val d = item.optDouble("draw", Double.NaN)
                 val a = item.optDouble("awayWin", Double.NaN)
@@ -56,6 +57,7 @@ object ForecastSnapshotStore {
         val rows = mutableListOf<EnsembleTrainingRow>()
         for (i in 0 until root.length()) {
             val item = root.optJSONObject(i) ?: continue
+            if (item.optString("modelVersion") != Sfc14EnsembleEngine.MODEL_VERSION) continue
             val actual = item.optString("actual").takeIf { it in setOf("3", "1", "0") } ?: continue
             val kickoff = parseInstant(item.optString("kickoff")) ?: continue
             val captured = parseInstant(item.optString("capturedAt")) ?: continue
@@ -98,6 +100,7 @@ object ForecastSnapshotStore {
         if (exists) return
         root.put(JSONObject().apply {
             put("issue", issue)
+            put("modelVersion", Sfc14EnsembleEngine.MODEL_VERSION)
             put("matchNumber", matchNumber)
             put("kickoff", kickoff.toString())
             put("capturedAt", captured.toString())
