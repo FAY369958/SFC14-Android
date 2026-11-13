@@ -50,11 +50,40 @@ object ForecastSnapshotStore {
         return DrawProbabilityCalibrator.fit(rows)
     }
 
+    /** Learns component weights only from already resolved, pre-kickoff snapshots. */
+    fun fitWeights(file: File): EnsembleWeightFit {
+        val root = read(file)
+        val rows = mutableListOf<EnsembleTrainingRow>()
+        for (i in 0 until root.length()) {
+            val item = root.optJSONObject(i) ?: continue
+            val actual = item.optString("actual").takeIf { it in setOf("3", "1", "0") } ?: continue
+            val kickoff = parseInstant(item.optString("kickoff")) ?: continue
+            val captured = parseInstant(item.optString("capturedAt")) ?: continue
+            if (!captured.isBefore(kickoff)) continue
+            val objectValue = item.optJSONObject("components") ?: continue
+            val components = linkedMapOf<String, Triple<Double, Double, Double>>()
+            val keys = objectValue.keys()
+            while (keys.hasNext()) {
+                val name = keys.next()
+                val component = objectValue.optJSONObject(name) ?: continue
+                val h = component.optDouble("home", Double.NaN)
+                val d = component.optDouble("draw", Double.NaN)
+                val a = component.optDouble("away", Double.NaN)
+                if (h.isFinite() && d.isFinite() && a.isFinite() &&
+                    kotlin.math.abs(h + d + a - 1.0) < 0.002
+                ) components[name] = Triple(h, d, a)
+            }
+            if (components.isNotEmpty()) rows += EnsembleTrainingRow(components, actual)
+        }
+        return EnsembleWeightTrainer.fit(rows)
+    }
+
     fun save(
         file: File,
         issue: String,
         fixture: OfficialSfcFixture,
-        forecast: Forecast
+        forecast: Forecast,
+        components: Sfc14ModelProbabilities = emptyMap()
     ) {
         val kickoff = parseInstant(fixture.matchDate) ?: return
         val captured = Instant.now()
@@ -75,6 +104,15 @@ object ForecastSnapshotStore {
             put("homeWin", forecast.homeWin)
             put("draw", forecast.draw)
             put("awayWin", forecast.awayWin)
+            put("components", JSONObject().apply {
+                components.forEach { (name, probabilities) ->
+                    put(name, JSONObject().apply {
+                        put("home", probabilities.first)
+                        put("draw", probabilities.second)
+                        put("away", probabilities.third)
+                    })
+                }
+            })
             put("actual", JSONObject.NULL)
         })
         write(file, root)
