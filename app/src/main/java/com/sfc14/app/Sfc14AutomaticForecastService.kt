@@ -130,9 +130,37 @@ object Sfc14AutomaticForecastService {
         cache: MutableMap<String, List<OpenLigaMatch>>
     ): OpenLigaHistory? = runCatching {
         val key = wantedLeague.trim().lowercase()
-        val leagueCandidates = available.filter {
-            it.name.trim().equals(key, ignoreCase = true) ||
-                it.shortcut.trim().equals(key, ignoreCase = true)
+        // OpenLigaDB's display names differ slightly from common competition
+        // labels (for example "Bundesliga" vs "1. Bundesliga"). Match only
+        // an explicit allow-list; never use substring or fuzzy league matching.
+        val providerNames = when (key) {
+            "bundesliga" -> setOf("bundesliga", "1. bundesliga")
+            "2. bundesliga" -> setOf("2. bundesliga", "2 bundesliga")
+            "la liga" -> setOf("la liga", "primera division", "primera división")
+            "premier league" -> setOf("premier league", "english premier league")
+            "serie a" -> setOf("serie a", "italy serie a")
+            "serie b" -> setOf("serie b", "italy serie b")
+            "ligue 1" -> setOf("ligue 1", "france ligue 1")
+            "ligue 2" -> setOf("ligue 2", "france ligue 2")
+            "uefa champions league" -> setOf("uefa champions league", "champions league")
+            "uefa europa league" -> setOf("uefa europa league", "europa league")
+            "uefa conference league" -> setOf("uefa conference league", "conference league")
+            "eredivisie" -> setOf("eredivisie", "netherlands eredivisie")
+            "primeira liga" -> setOf("primeira liga", "liga portugal")
+            "scottish premiership" -> setOf("scottish premiership", "premiership")
+            "chinese super league" -> setOf("chinese super league", "super league")
+            "brasileirão série a" -> setOf("brasileirão série a", "brasileirao serie a", "serie a")
+            "major league soccer" -> setOf("major league soccer", "mls")
+            "j1 league" -> setOf("j1 league", "j league")
+            "efl championship" -> setOf("efl championship", "championship")
+            "efl league one" -> setOf("efl league one", "league one")
+            "efl league two" -> setOf("efl league two", "league two")
+            "segunda división" -> setOf("segunda división", "segunda division", "laliga hyermotion")
+            else -> setOf(key)
+        }
+        val leagueCandidates = available.filter { league ->
+            league.name.trim().lowercase() in providerNames ||
+                league.shortcut.trim().lowercase() in providerNames
         }
         // Never select an arbitrary competition if provider names collide.
         val shortcuts = leagueCandidates.map { it.shortcut }.distinct()
