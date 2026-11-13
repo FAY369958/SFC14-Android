@@ -17,10 +17,6 @@ typealias Sfc14ModelProbabilities = Map<String, Triple<Double, Double, Double>>
 object Sfc14EnsembleEngine {
     const val MODEL_VERSION = "2026.11.ensemble.1"
     private const val MAX_GOALS = 10
-    private val modelNames = listOf(
-        "poisson", "dixon_coles", "bivariate_poisson",
-        "skellam", "bayesian_attack_defence", "elo", "shin_market"
-    )
 
     fun componentProbabilities(
         poisson: Forecast,

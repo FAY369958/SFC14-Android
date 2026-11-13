@@ -210,6 +210,11 @@ object Sfc14AutomaticForecastService {
                             awayGoals = row.awayGoals
                         )
                     }.toList()
+                val historySourceLabel = buildList {
+                    if (csvMatches.isNotEmpty() && openLigaResolved == null) add("Open-Matchday多赛季")
+                    if (openLigaResolved != null) add("OpenLigaDB多赛季")
+                    if (officialLeagueRows.isNotEmpty()) add("中国体彩网历史赛果")
+                }.distinct().joinToString(" + ").ifBlank { "免费历史源" }
                 val historyMatches = (matches + officialLeagueRows).distinctBy {
                     "${it.dateTime}|${it.homeTeam.lowercase()}|${it.awayTeam.lowercase()}|${it.homeGoals}|${it.awayGoals}"
                 }
@@ -270,7 +275,7 @@ object Sfc14AutomaticForecastService {
                     components, kickoffOverride = cutoff
                 )
                 forecastsByNumber[fixture.number] = rawEnsembleForecast.calibrated(activeCalibrationFit)
-                val modelDescription =
+                val modelDescription = historySourceLabel + "；" +
                     (if (activeWeightFit.applied) "历史冻结样本学习权重的多模型融合"
                     else "初始等权多模型融合（历史冻结样本不足100场）") +
                     (if (marketOnly(fixture) != null) " + Shin赔率去水" else "") +
