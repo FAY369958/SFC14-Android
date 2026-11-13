@@ -135,10 +135,20 @@ object Sfc14AutomaticForecastService {
         val issueTrainingCutoff = issue.fixtures.mapNotNull { fixture ->
             safeCutoff(fixture.matchDate)?.let { MatchTime.parseInstant(it) }
         }.minOrNull()
-        val calibrationFit by lazy {
-            ForecastSnapshotStore.resolveAndFit(snapshotFile, officialHistory, issueTrainingCutoff)
+        val snapshotsResolved by lazy {
+            ForecastSnapshotStore.resolveActuals(snapshotFile, officialHistory)
         }
-        val weightFit by lazy { ForecastSnapshotStore.fitWeights(snapshotFile, issueTrainingCutoff) }
+        val weightFit by lazy {
+            snapshotsResolved
+            ForecastSnapshotStore.fitWeights(snapshotFile, issueTrainingCutoff)
+        }
+        val calibrationFit by lazy {
+            snapshotsResolved
+            val learned = weightFit
+            ForecastSnapshotStore.fitDrawCalibration(
+                snapshotFile, issueTrainingCutoff, learned.weights
+            )
+        }
         val results = mutableListOf<AutomaticFixtureResult>()
         val forecastsByNumber = mutableMapOf<Int, Forecast>()
         fun marketOnly(f: OfficialSfcFixture): Forecast? {
