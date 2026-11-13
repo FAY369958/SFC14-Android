@@ -377,44 +377,40 @@ object Sfc14AutomaticForecastService {
                     "${it.dateTime}|${it.homeTeam.lowercase()}|${it.awayTeam.lowercase()}|${it.homeGoals}|${it.awayGoals}"
                 }
                 val homeHistory = OpenLigaDbSource.summarizeTeam(
-                    historyMatches, homeName, cutoff, maxMatches = 10, minMatches = 5
+                    historyMatches, homeName, cutoff, maxMatches = 10, minMatches = 1
                 )
                 val awayHistory = OpenLigaDbSource.summarizeTeam(
-                    historyMatches, awayName, cutoff, maxMatches = 10, minMatches = 5
+                    historyMatches, awayName, cutoff, maxMatches = 10, minMatches = 1
                 )
-                if (homeHistory == null || awayHistory == null) {
-                    val fallback = marketOnly(fixture)
-                    if (fallback != null) {
-                        forecastsByNumber[fixture.number] = fallback
-                        // Preserve odds-only fallback predictions in the same
-                        // pre-kickoff ledger so complete rounds can be scored later.
-                        if (exactKickoff) ForecastSnapshotStore.save(
-                            snapshotFile, issue.issue, fixture, fallback,
-                            kickoffOverride = cutoff, rawForecast = fallback
-                        )
-                    }
-                    val sourceDiagnostics = buildList {
-                        competitionIndexResult.exceptionOrNull()?.message?.let {
-                            add("Open-Matchday目录失败：$it")
-                        }
-                        openLigaLeagueResult.exceptionOrNull()?.message?.let {
-                            add("OpenLigaDB联赛目录失败：$it")
-                        }
-                        officialHistoryResult.exceptionOrNull()?.message?.let {
-                            add("体彩历史接口失败：$it")
-                        }
-                    }.joinToString("；")
+                if (homeHistory == null || awayHistory == null ||
+                    homeHistory.matches < 5 || awayHistory.matches < 5
+                ) {
+                    val marketFallback = marketOnly(fixture)
+                    val fallback = marketFallback ?: Sfc14ForecastEngine.predictWithSparseHistory(
+                        issue = issue.issue,
+                        matchNumber = fixture.number,
+                        homeTeam = fixture.homeTeam,
+                        awayTeam = fixture.awayTeam,
+                        homeHistory = homeHistory,
+                        awayHistory = awayHistory,
+                        leagueAverageGoals = 1.35
+                    )
+                    forecastsByNumber[fixture.number] = fallback
+                    if (exactKickoff && marketFallback != null) ForecastSnapshotStore.save(
+                        snapshotFile, issue.issue, fixture, fallback,
+                        kickoffOverride = cutoff, rawForecast = fallback
+                    )
                     val dateNote = if (exactKickoff) "" else
-                        "；官方仅提供比赛日期，使用比赛日零点作为保守历史截止，不保存赛前盲测快照"
-                    val detail = (if (fallback != null) {
-                        "赛前历史样本不足，采用官方胜平负赔率去水基线"
+                        "；官方仅提供比赛日期，无法核验具体开赛时刻，不保存赛前盲测快照"
+                    val sampleNote = "主队有效样本${homeHistory?.matches ?: 0}场、客队有效样本${awayHistory?.matches ?: 0}场"
+                    val detail = if (marketFallback != null) {
+                        "样本不足5场，采用官方胜平负赔率去水基线；$sampleNote$dateNote"
                     } else {
-                        "开赛前可用完赛样本不足5场，官方赔率也不完整"
-                    }) + dateNote + if (sourceDiagnostics.isNotBlank()) "；数据接口诊断：$sourceDiagnostics" else ""
+                        "样本不足5场，采用联赛均值收缩先验；$sampleNote，低样本预测可信度较低$dateNote"
+                    }
                     results += AutomaticFixtureResult(fixture, fallback, detail)
                     return@forEach
                 }
-
                 val priorMatches = historyMatches.filter {
                     it.finished && it.homeGoals != null && it.awayGoals != null &&
                         (it.leagueName.equals(fixture.competition, ignoreCase = true) ||
