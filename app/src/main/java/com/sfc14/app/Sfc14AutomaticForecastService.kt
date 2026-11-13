@@ -95,20 +95,34 @@ object Sfc14AutomaticForecastService {
     ): OpenLigaHistory? = runCatching {
         val key = wantedLeague.trim().lowercase()
         val leagueCandidates = available.filter {
-            it.name.trim().lowercase() == key ||
-                it.shortcut.trim().lowercase() == key
-        }.distinctBy { it.shortcut to it.season }
-        val league = leagueCandidates.maxByOrNull { it.season } ?: return null
-        val seasons = available.filter { it.shortcut == league.shortcut }
+            it.name.trim().equals(key, ignoreCase = true) ||
+                it.shortcut.trim().equals(key, ignoreCase = true)
+        }
+        // Never select an arbitrary competition if provider names collide.
+        val shortcuts = leagueCandidates.map { it.shortcut }.distinct()
+        if (shortcuts.size != 1) return null
+        val shortcut = shortcuts.single()
+        val seasons = available.filter { it.shortcut == shortcut }
             .map { it.season }.distinct().sortedDescending().take(3)
+        if (seasons.isEmpty()) return null
         val allMatches = seasons.flatMap { season ->
-            cache.getOrPut("${league.shortcut}_${season}") {
-                OpenLigaDbSource.fetchSeasonMatches(league.shortcut, season)
+            cache.getOrPut("${shortcut}_${season}") {
+                OpenLigaDbSource.fetchSeasonMatches(shortcut, season)
             }
         }.distinctBy { it.matchId }
-        val teams = OpenLigaDbSource.fetchAvailableTeams(league.shortcut, league.season)
-        val home = OpenLigaDbSource.resolveExactTeam(teams, homeAlias)?.name ?: homeAlias
-        val away = OpenLigaDbSource.resolveExactTeam(teams, awayAlias)?.name ?: awayAlias
+        // A promoted/relegated team may be absent from the newest season's roster.
+        val teamCatalogues = seasons.flatMap { season ->
+            runCatching { OpenLigaDbSource.fetchAvailableTeams(shortcut, season) }
+                .getOrDefault(emptyList())
+        }
+        fun resolveAcrossSeasons(alias: String): String? {
+            val matches = teamCatalogues.mapNotNull {
+                OpenLigaDbSource.resolveExactTeam(listOf(it), alias)?.name
+            }.distinctBy { it.trim().lowercase() }
+            return matches.singleOrNull()
+        }
+        val home = resolveAcrossSeasons(homeAlias) ?: return null
+        val away = resolveAcrossSeasons(awayAlias) ?: return null
         val homeExists = allMatches.any { it.homeTeam.equals(home, true) || it.awayTeam.equals(home, true) }
         val awayExists = allMatches.any { it.homeTeam.equals(away, true) || it.awayTeam.equals(away, true) }
         if (!homeExists || !awayExists) return null
