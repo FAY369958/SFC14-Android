@@ -29,10 +29,19 @@ object Sfc14EnsembleEngine {
     ): Sfc14ModelProbabilities {
         val components = linkedMapOf<String, Triple<Double, Double, Double>>()
         components["poisson"] = Triple(poisson.homeWin, poisson.draw, poisson.awayWin)
+        val priorMatches = historicalMatches.filter { match ->
+            match.finished && match.homeGoals != null && match.awayGoals != null &&
+                MatchTime.isStrictlyBefore(match.dateTime, cutoff)
+        }
+        // Estimate low-score dependence and shared-goal covariance from
+        // completed league matches strictly before this fixture.
+        val dixonColesRho = estimateDixonColesRho(priorMatches)
         components["dixon_coles"] = scoreMatrix(
-            poisson.expectedHomeGoals, poisson.expectedAwayGoals, 0.0, -0.08
+            poisson.expectedHomeGoals, poisson.expectedAwayGoals, 0.0, dixonColesRho
         )
-        val shared = min(poisson.expectedHomeGoals, poisson.expectedAwayGoals) * 0.08
+        val shared = estimateSharedGoalComponent(
+            priorMatches, poisson.expectedHomeGoals, poisson.expectedAwayGoals
+        )
         components["bivariate_poisson"] = scoreMatrix(
             poisson.expectedHomeGoals, poisson.expectedAwayGoals, shared, 0.0
         )
@@ -122,6 +131,60 @@ object Sfc14EnsembleEngine {
         ),
         learnedWeights
     )
+
+    /**
+     * Maximum-likelihood estimate of the Dixon-Coles low-score correction.
+     * A weak zero-centred penalty prevents unstable estimates on small samples.
+     */
+    private fun estimateDixonColesRho(matches: List<OpenLigaMatch>): Double {
+        if (matches.size < 30) return 0.0
+        val homeMean = matches.map { it.homeGoals!!.toDouble() }.average().coerceAtLeast(0.1)
+        val awayMean = matches.map { it.awayGoals!!.toDouble() }.average().coerceAtLeast(0.1)
+        val n00 = matches.count { it.homeGoals == 0 && it.awayGoals == 0 }.toDouble()
+        val n01 = matches.count { it.homeGoals == 0 && it.awayGoals == 1 }.toDouble()
+        val n10 = matches.count { it.homeGoals == 1 && it.awayGoals == 0 }.toDouble()
+        val n11 = matches.count { it.homeGoals == 1 && it.awayGoals == 1 }.toDouble()
+        var bestRho = 0.0
+        var bestScore = Double.NEGATIVE_INFINITY
+        for (step in -100..100) {
+            val rho = step * 0.002
+            val tau00 = 1.0 - homeMean * awayMean * rho
+            val tau01 = 1.0 + homeMean * rho
+            val tau10 = 1.0 + awayMean * rho
+            val tau11 = 1.0 - rho
+            if (minOf(tau00, tau01, tau10, tau11) <= 0.05) continue
+            val score = n00 * ln(tau00) + n01 * ln(tau01) +
+                n10 * ln(tau10) + n11 * ln(tau11) - 10.0 * rho * rho
+            if (score > bestScore) {
+                bestScore = score
+                bestRho = rho
+            }
+        }
+        return bestRho.coerceIn(-0.20, 0.20)
+    }
+
+    /**
+     * Estimates the shared Poisson goal component from empirical home/away
+     * score covariance, shrunk toward zero to reduce league-season noise.
+     */
+    private fun estimateSharedGoalComponent(
+        matches: List<OpenLigaMatch>,
+        expectedHome: Double,
+        expectedAway: Double
+    ): Double {
+        if (matches.size < 30) return min(expectedHome, expectedAway) * 0.04
+        val homeValues = matches.map { it.homeGoals!!.toDouble() }
+        val awayValues = matches.map { it.awayGoals!!.toDouble() }
+        val homeMean = homeValues.average()
+        val awayMean = awayValues.average()
+        val covariance = homeValues.indices.sumOf { index ->
+            (homeValues[index] - homeMean) * (awayValues[index] - awayMean)
+        } / (matches.size - 1).toDouble()
+        val shrinkage = matches.size / (matches.size + 50.0)
+        return (covariance * shrinkage).coerceIn(
+            0.0, min(expectedHome, expectedAway) * 0.30
+        )
+    }
 
     private fun posteriorRate(rate: Double, count: Int, prior: Double, priorCount: Double): Double =
         ((rate * count + prior * priorCount) / (count + priorCount)).coerceIn(0.05, 4.5)
