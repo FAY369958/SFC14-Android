@@ -223,7 +223,7 @@ object OpenLigaDbSource {
         val key = teamName.trim().lowercase()
         val history = matches.asSequence()
             .filter { it.finished && it.homeGoals != null && it.awayGoals != null }
-            .filter { MatchTime.parseInstant(it.dateTime)?.isBefore(cutoffInstant) == true }
+            .filter { MatchTime.isStrictlyBefore(it.dateTime, cutoffIso) }
             .filter {
                 it.homeTeam.trim().lowercase() == key ||
                     it.awayTeam.trim().lowercase() == key

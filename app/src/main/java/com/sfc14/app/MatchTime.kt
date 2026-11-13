@@ -1,6 +1,7 @@
 package com.sfc14.app
 
 import java.time.Instant
+import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.OffsetDateTime
 import java.time.ZoneId
@@ -9,6 +10,29 @@ import java.time.format.DateTimeFormatter
 /** Normalizes provider timestamps before chronological comparisons. */
 object MatchTime {
     private val chinaZone = ZoneId.of("Asia/Shanghai")
+
+    /**
+     * Conservative temporal gate for mixed-provider football feeds.
+     * Explicit offsets are compared as instants. Naive provider times are
+     * treated as local-to-source and are only admitted when their calendar
+     * date is strictly earlier than the fixture date; same-day rows are
+     * excluded rather than guessed across time zones.
+     */
+    fun isStrictlyBefore(value: String?, cutoff: String?): Boolean {
+        val raw = value?.trim().orEmpty()
+        val target = cutoff?.trim().orEmpty()
+        if (raw.isBlank() || target.isBlank()) return false
+        val hasExplicitZone = raw.endsWith("Z", true) ||
+            Regex("[+-]\\d{2}:?\\d{2}$").containsMatchIn(raw)
+        if (hasExplicitZone) {
+            val sourceInstant = parseInstant(raw) ?: return false
+            val cutoffInstant = parseInstant(target) ?: return false
+            return sourceInstant.isBefore(cutoffInstant)
+        }
+        val sourceDate = runCatching { LocalDate.parse(raw.take(10)) }.getOrNull() ?: return false
+        val cutoffDate = runCatching { LocalDate.parse(target.take(10)) }.getOrNull() ?: return false
+        return sourceDate.isBefore(cutoffDate)
+    }
 
     fun parseInstant(value: String?): Instant? {
         val raw = value?.trim().orEmpty()

@@ -218,7 +218,7 @@ object Sfc14EnsembleEngine {
         val cutoffInstant = MatchTime.parseInstant(cutoff) ?: return null
         val ordered = matches.asSequence()
             .filter { it.finished && it.homeGoals != null && it.awayGoals != null }
-            .filter { MatchTime.parseInstant(it.dateTime)?.isBefore(cutoffInstant) == true }
+            .filter { MatchTime.isStrictlyBefore(it.dateTime, cutoff) }
             .sortedBy { MatchTime.parseInstant(it.dateTime) }
         for (m in ordered) {
             val h = m.homeTeam.trim().lowercase()
