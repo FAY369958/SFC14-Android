@@ -17,25 +17,37 @@ object SportteryOfficialApiSource {
     private const val BASE = "https://webapi.sporttery.cn/gateway/lottery/getFootBallMatchV1.qry"
     private const val PARAM = "90,0"
 
-    fun fetchLatestIssue(cacheDirectory: File? = null): OfficialSfcIssue {
+    fun fetchLatestIssue(
+        cacheDirectory: File? = null,
+        onProgress: ((String) -> Unit)? = null
+    ): OfficialSfcIssue {
+        onProgress?.invoke("正在请求原软件使用的体彩在售期次接口…")
         return try {
-            fetchOnline(cacheDirectory)
+            fetchOnline(cacheDirectory, onProgress)
         } catch (onlineError: Exception) {
+            onProgress?.invoke("官方期次/赛程接口失败：${onlineError.message}；正在尝试公告备用源…")
             try {
                 // Prefer a fresh official announcement over an older API cache.
                 SportteryAnnouncementSource.fetchLatestIssue(cacheDirectory)
             } catch (fallbackError: Exception) {
                 val cached = cacheDirectory?.let { readCachedIssue(it) }
-                if (cached != null) return cached
+                if (cached != null) {
+                    onProgress?.invoke("在线接口失败，改用本机缓存的第${cached.issue}期")
+                    return cached
+                }
                 throw IllegalStateException(
-                    "官方API联网失败，公告备用源也失败，且无缓存。API：${onlineError.message}；公告：${fallbackError.message}",
+                    "原软件官方API失败，公告备用源也失败，且无缓存。API：${onlineError.message}；公告：${fallbackError.message}",
                     onlineError
                 )
             }
         }
     }
 
-    private fun fetchOnline(cacheDirectory: File?): OfficialSfcIssue {
+    private fun fetchOnline(
+        cacheDirectory: File?,
+        onProgress: ((String) -> Unit)?
+    ): OfficialSfcIssue {
+        onProgress?.invoke("正在读取在售期次列表…")
         val periods = get("$BASE?param=$PARAM&sellStatus=0&termLimits=10")
         val root = JSONObject(periods)
         require(root.optString("errorCode") == "0" || root.optBoolean("success")) {
@@ -47,9 +59,13 @@ object SportteryOfficialApiSource {
             .map { list.optString(it).trim() }
             .firstOrNull { it.matches(Regex("\\d{5}")) }
             ?: error("官方接口没有有效的5位期号")
+        onProgress?.invoke("已识别第${issue}期，正在读取该期14场对阵…")
         val body = get("$BASE?param=$PARAM&lotteryDrawNum=$issue&sellStatus=0&termLimits=10")
+        onProgress?.invoke("14场接口已返回，正在核对场次和球队字段…")
         val parsed = parseIssue(body, issue)
+        onProgress?.invoke("第${issue}期14场核对完成，正在整理官方开赛时间…")
         cacheDirectory?.let { cache(it, body, issue) }
+        onProgress?.invoke("第${issue}期官方14场赛程获取成功。")
         return parsed
     }
 
