@@ -1,0 +1,108 @@
+package com.sfc14.app
+
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.File
+import java.time.Instant
+import java.time.LocalDateTime
+import java.time.OffsetDateTime
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+
+/**
+ * Stores immutable pre-kickoff probability snapshots. Historical results are
+ * joined by official issue + match number only after they are published.
+ * Rows without a trustworthy kickoff instant or captured-before-kickoff time
+ * are excluded from calibration.
+ */
+object ForecastSnapshotStore {
+    private val chinaZone = ZoneId.of("Asia/Shanghai")
+
+    fun resolveAndFit(file: File, results: List<OfficialHistoricalMatch>): DrawCalibrationFit {
+        val root = read(file)
+        val actualByKey = results.mapNotNull { row ->
+            val result = row.result ?: return@mapNotNull null
+            "${row.issue}_${row.matchNumber}" to result
+        }.toMap()
+        var changed = false
+        val rows = mutableListOf<DrawCalibrationRow>()
+        for (i in 0 until root.length()) {
+            val item = root.optJSONObject(i) ?: continue
+            val key = "${item.optString("issue")}_${item.optInt("matchNumber", -1)}"
+            val actual = item.optString("actual").takeIf { it in setOf("3", "1", "0") }
+                ?: actualByKey[key]
+            if (actual != null && item.optString("actual") != actual) {
+                item.put("actual", actual)
+                changed = true
+            }
+            val kickoff = parseInstant(item.optString("kickoff"))
+            val captured = parseInstant(item.optString("capturedAt"))
+            if (actual != null && kickoff != null && captured != null && captured.isBefore(kickoff)) {
+                val h = item.optDouble("homeWin", Double.NaN)
+                val d = item.optDouble("draw", Double.NaN)
+                val a = item.optDouble("awayWin", Double.NaN)
+                if (h.isFinite() && d.isFinite() && a.isFinite() &&
+                    kotlin.math.abs(h + d + a - 1.0) < 0.002
+                ) rows += DrawCalibrationRow(h, d, a, actual)
+            }
+        }
+        if (changed) write(file, root)
+        return DrawProbabilityCalibrator.fit(rows)
+    }
+
+    fun save(
+        file: File,
+        issue: String,
+        fixture: OfficialSfcFixture,
+        forecast: Forecast
+    ) {
+        val kickoff = parseInstant(fixture.matchDate) ?: return
+        val captured = Instant.now()
+        if (!captured.isBefore(kickoff)) return
+        val root = read(file)
+        val matchNumber = fixture.number
+        // One immutable first forecast per issue/match; do not overwrite it later.
+        val exists = (0 until root.length()).any { index ->
+            val item = root.optJSONObject(index) ?: return@any false
+            item.optString("issue") == issue && item.optInt("matchNumber", -1) == matchNumber
+        }
+        if (exists) return
+        root.put(JSONObject().apply {
+            put("issue", issue)
+            put("matchNumber", matchNumber)
+            put("kickoff", kickoff.toString())
+            put("capturedAt", captured.toString())
+            put("homeWin", forecast.homeWin)
+            put("draw", forecast.draw)
+            put("awayWin", forecast.awayWin)
+            put("actual", JSONObject.NULL)
+        })
+        write(file, root)
+    }
+
+    private fun parseInstant(raw: String?): Instant? {
+        val value = raw?.trim().orEmpty()
+        if (value.isBlank() || value == "null") return null
+        return runCatching { Instant.parse(value) }.getOrNull()
+            ?: runCatching { OffsetDateTime.parse(value).toInstant() }.getOrNull()
+            ?: runCatching {
+                val normalized = value.replace(' ', 'T')
+                LocalDateTime.parse(normalized, DateTimeFormatter.ISO_LOCAL_DATE_TIME)
+                    .atZone(chinaZone).toInstant()
+            }.getOrNull()
+    }
+
+    private fun read(file: File): JSONArray = runCatching {
+        if (file.isFile) JSONArray(file.readText(Charsets.UTF_8)) else JSONArray()
+    }.getOrDefault(JSONArray())
+
+    private fun write(file: File, root: JSONArray) {
+        file.parentFile?.mkdirs()
+        val temp = File(file.parentFile, file.name + ".tmp")
+        temp.writeText(root.toString(), Charsets.UTF_8)
+        if (!temp.renameTo(file)) {
+            temp.copyTo(file, overwrite = true)
+            temp.delete()
+        }
+    }
+}
