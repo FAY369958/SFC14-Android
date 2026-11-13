@@ -70,11 +70,48 @@ object Sfc14AutomaticForecastService {
         "澳超" to "A-Leagues"
     )
 
+    private data class OpenLigaHistory(
+        val matches: List<OpenLigaMatch>,
+        val homeName: String,
+        val awayName: String
+    )
+
+    private fun loadOpenLigaHistory(
+        wantedLeague: String,
+        homeAlias: String,
+        awayAlias: String,
+        available: List<OpenLigaLeague>,
+        cache: MutableMap<String, List<OpenLigaMatch>>,
+        cacheDirectory: File
+    ): OpenLigaHistory? = runCatching {
+        val key = wantedLeague.trim().lowercase()
+        val leagueCandidates = available.filter {
+            it.name.trim().lowercase() == key ||
+                it.shortcut.trim().lowercase() == key
+        }.distinctBy { it.shortcut to it.season }
+        val league = leagueCandidates.maxByOrNull { it.season } ?: return null
+        val seasons = available.filter { it.shortcut == league.shortcut }
+            .map { it.season }.distinct().sortedDescending().take(3)
+        val allMatches = seasons.flatMap { season ->
+            cache.getOrPut("${league.shortcut}_${season}") {
+                OpenLigaDbSource.fetchSeasonMatches(league.shortcut, season)
+            }
+        }.distinctBy { it.matchId }
+        val teams = OpenLigaDbSource.fetchAvailableTeams(league.shortcut, league.season)
+        val home = OpenLigaDbSource.resolveExactTeam(teams, homeAlias)?.name ?: homeAlias
+        val away = OpenLigaDbSource.resolveExactTeam(teams, awayAlias)?.name ?: awayAlias
+        if (allMatches.none { it.homeTeam.equals(home, true) || it.awayTeam.equals(home, true) }) return null
+        OpenLigaHistory(allMatches, home, away)
+    }.getOrNull()
+
     fun analyze(issue: OfficialSfcIssue, cacheDirectory: File): AutomaticSfc14Result {
         require(issue.fixtures.size == 14)
         val competitions = OpenMatchdayCsvSource.fetchCompetitionIndex(cacheDirectory)
         val csvCache = File(cacheDirectory, "competitions")
         val rowsByFolder = mutableMapOf<String, List<OpenLigaMatch>>()
+        val openLigaLeagues by lazy { runCatching { OpenLigaDbSource.fetchAvailableLeagues() }.getOrDefault(emptyList()) }
+        val openLigaRows = mutableMapOf<String, List<OpenLigaMatch>>()
+        OpenLigaDbSource.configurePersistentCache(File(cacheDirectory, "openligadb"))
         val results = mutableListOf<AutomaticFixtureResult>()
         val forecastsByNumber = mutableMapOf<Int, Forecast>()
         fun marketOnly(f: OfficialSfcFixture): Forecast? {
@@ -101,30 +138,39 @@ object Sfc14AutomaticForecastService {
                 val candidates = competitions.filter {
                     it.leagueName.equals(wantedLeague, ignoreCase = true)
                 }
-                if (candidates.size != 1) {
+                val homeAlias = VerifiedTeamAliases.providerName(
+                    fixture.homeTeam, VerifiedTeamAliases.bundled
+                )
+                val awayAlias = VerifiedTeamAliases.providerName(
+                    fixture.awayTeam, VerifiedTeamAliases.bundled
+                )
+                val csvMatches = if (candidates.size == 1) {
+                    val competition = candidates.single()
+                    rowsByFolder.getOrPut(competition.folder) {
+                        OpenMatchdayCsvSource.fetchResults(
+                            csvCache, competition.folder, competition.seasonCode
+                        )
+                    }
+                } else emptyList()
+                val openLigaResolved = if (csvMatches.isEmpty()) {
+                    loadOpenLigaHistory(
+                        wantedLeague, homeAlias, awayAlias, openLigaLeagues,
+                        openLigaRows, cacheDirectory
+                    )
+                } else null
+                val matches = if (csvMatches.isNotEmpty()) csvMatches else openLigaResolved?.matches.orEmpty()
+                val homeName = openLigaResolved?.homeName ?: homeAlias
+                val awayName = openLigaResolved?.awayName ?: awayAlias
+                if (matches.isEmpty()) {
                     val fallback = marketOnly(fixture)
                     if (fallback != null) forecastsByNumber[fixture.number] = fallback
                     results += AutomaticFixtureResult(
                         fixture, fallback,
-                        if (fallback != null) "历史赛事目录未覆盖，采用官方胜平负赔率去水基线"
-                        else if (candidates.isEmpty()) "免费历史目录没有对应赛事，官方赔率也未齐全"
-                        else "赛事对应到多个数据目录，拒绝猜测"
+                        if (fallback != null) "免费历史赛事源未覆盖，采用官方胜平负赔率去水基线"
+                        else "免费历史数据源未覆盖该联赛，且官方赔率尚不完整"
                     )
                     return@forEach
                 }
-
-                val competition = candidates.single()
-                val matches = rowsByFolder.getOrPut(competition.folder) {
-                    OpenMatchdayCsvSource.fetchResults(
-                        csvCache, competition.folder, competition.seasonCode
-                    )
-                }
-                val homeName = VerifiedTeamAliases.providerName(
-                    fixture.homeTeam, VerifiedTeamAliases.bundled
-                )
-                val awayName = VerifiedTeamAliases.providerName(
-                    fixture.awayTeam, VerifiedTeamAliases.bundled
-                )
                 val scheduled = resolveScheduledFixture(
                     matches, homeName, awayName, fixture.matchDate
                 )
