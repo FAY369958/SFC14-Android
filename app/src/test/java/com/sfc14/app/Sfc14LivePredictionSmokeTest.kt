@@ -45,6 +45,10 @@ class Sfc14LivePredictionSmokeTest {
                 assertTrue("必须打包体彩历史赛果第${page}页", source.isFile && source.length() > 0L)
                 source.copyTo(File(cache, "sporttery_history_page_${page}.json"), overwrite = true)
             }
+            val archivedHistory = SportteryOfficialHistorySource.fetchHistoricalMatches(cache, 500)
+            println("LIVE_SFC14_ARCHIVED_HISTORY_ROWS=${archivedHistory.size}")
+            println("LIVE_SFC14_ARCHIVED_HISTORY_LEAGUES=${archivedHistory.map { it.league }.distinct().take(30).joinToString("|")}")
+            println("LIVE_SFC14_ARCHIVED_HISTORY_SAMPLE=${archivedHistory.take(3)}")
             val result = Sfc14AutomaticForecastService.analyze(issue, cache)
             val predicted = result.fixtures.count { it.forecast != null }
             val failures = result.fixtures.filter { it.forecast == null }
