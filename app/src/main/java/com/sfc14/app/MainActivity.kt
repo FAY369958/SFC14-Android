@@ -138,7 +138,9 @@ class MainActivity : Activity() {
                     }
                 }
                 val analysis = runCatching {
-                    Sfc14PredictionApi.forecast(issue, dataDirectory)
+                    Sfc14PredictionApi.forecast(issue, dataDirectory) { message ->
+                        runOnUiThread { predictionStatus.text = message }
+                    }
                 }
                 val forecast = analysis.getOrNull()
                 val analysisError = analysis.exceptionOrNull()?.message
