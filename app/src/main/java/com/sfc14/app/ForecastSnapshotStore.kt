@@ -18,18 +18,14 @@ import java.time.format.DateTimeFormatter
 object ForecastSnapshotStore {
     private val chinaZone = ZoneId.of("Asia/Shanghai")
 
-    fun resolveAndFit(
-        file: File,
-        results: List<OfficialHistoricalMatch>,
-        trainingCutoff: Instant? = null
-    ): DrawCalibrationFit {
+    /** Attach official outcomes to old snapshots; predictions themselves stay immutable. */
+    fun resolveActuals(file: File, results: List<OfficialHistoricalMatch>) {
         val root = read(file)
         val actualByKey = results.mapNotNull { row ->
             val result = row.result ?: return@mapNotNull null
             "${row.issue}_${row.matchNumber}" to result
         }.toMap()
         var changed = false
-        val rows = mutableListOf<DrawCalibrationRow>()
         for (i in 0 until root.length()) {
             val item = root.optJSONObject(i) ?: continue
             val key = "${item.optString("issue")}_${item.optInt("matchNumber", -1)}"
@@ -39,21 +35,43 @@ object ForecastSnapshotStore {
                 item.put("actual", actual)
                 changed = true
             }
-            val kickoff = parseInstant(item.optString("kickoff"))
-            val captured = parseInstant(item.optString("capturedAt"))
-            val compatibleModel = item.optString("modelVersion") == Sfc14EnsembleEngine.MODEL_VERSION
-            if (compatibleModel && actual != null && kickoff != null && captured != null &&
-                captured.isBefore(kickoff) && (trainingCutoff == null || kickoff.isBefore(trainingCutoff))
-            ) {
-                val h = item.optDouble("homeWin", Double.NaN)
-                val d = item.optDouble("draw", Double.NaN)
-                val a = item.optDouble("awayWin", Double.NaN)
-                if (h.isFinite() && d.isFinite() && a.isFinite() &&
-                    kotlin.math.abs(h + d + a - 1.0) < 0.002
-                ) rows += DrawCalibrationRow(h, d, a, actual)
-            }
         }
         if (changed) write(file, root)
+    }
+
+    /** Calibrate the current ensemble probabilities using only older frozen snapshots. */
+    fun fitDrawCalibration(
+        file: File,
+        trainingCutoff: Instant?,
+        learnedWeights: Map<String, Double>
+    ): DrawCalibrationFit {
+        val root = read(file)
+        val rows = mutableListOf<DrawCalibrationRow>()
+        for (i in 0 until root.length()) {
+            val item = root.optJSONObject(i) ?: continue
+            if (item.optString("modelVersion") != Sfc14EnsembleEngine.MODEL_VERSION) continue
+            val actual = item.optString("actual").takeIf { it in setOf("3", "1", "0") } ?: continue
+            val kickoff = parseInstant(item.optString("kickoff")) ?: continue
+            val captured = parseInstant(item.optString("capturedAt")) ?: continue
+            if (!captured.isBefore(kickoff)) continue
+            if (trainingCutoff != null && !kickoff.isBefore(trainingCutoff)) continue
+            val home = item.optDouble("homeWin", Double.NaN)
+            val draw = item.optDouble("draw", Double.NaN)
+            val away = item.optDouble("awayWin", Double.NaN)
+            if (!home.isFinite() || !draw.isFinite() || !away.isFinite()) continue
+            val components = parseComponents(item.optJSONObject("components"))
+            val calibratedBase = if (components.isNotEmpty()) {
+                Sfc14EnsembleEngine.combineComponents(
+                    Forecast(home, draw, away, 0.0, 0.0), components, learnedWeights
+                )
+            } else Forecast(home, draw, away, 0.0, 0.0)
+            if (kotlin.math.abs(
+                    calibratedBase.homeWin + calibratedBase.draw + calibratedBase.awayWin - 1.0
+                ) < 0.002
+            ) rows += DrawCalibrationRow(
+                calibratedBase.homeWin, calibratedBase.draw, calibratedBase.awayWin, actual
+            )
+        }
         return DrawProbabilityCalibrator.fit(rows)
     }
 
@@ -69,22 +87,27 @@ object ForecastSnapshotStore {
             val captured = parseInstant(item.optString("capturedAt")) ?: continue
             if (!captured.isBefore(kickoff)) continue
             if (trainingCutoff != null && !kickoff.isBefore(trainingCutoff)) continue
-            val objectValue = item.optJSONObject("components") ?: continue
-            val components = linkedMapOf<String, Triple<Double, Double, Double>>()
-            val keys = objectValue.keys()
-            while (keys.hasNext()) {
-                val name = keys.next()
-                val component = objectValue.optJSONObject(name) ?: continue
-                val h = component.optDouble("home", Double.NaN)
-                val d = component.optDouble("draw", Double.NaN)
-                val a = component.optDouble("away", Double.NaN)
-                if (h.isFinite() && d.isFinite() && a.isFinite() &&
-                    kotlin.math.abs(h + d + a - 1.0) < 0.002
-                ) components[name] = Triple(h, d, a)
-            }
+            val components = parseComponents(item.optJSONObject("components"))
             if (components.isNotEmpty()) rows += EnsembleTrainingRow(components, actual)
         }
         return EnsembleWeightTrainer.fit(rows)
+    }
+
+    private fun parseComponents(objectValue: JSONObject?): Sfc14ModelProbabilities {
+        if (objectValue == null) return emptyMap()
+        val components = linkedMapOf<String, Triple<Double, Double, Double>>()
+        val keys = objectValue.keys()
+        while (keys.hasNext()) {
+            val name = keys.next()
+            val component = objectValue.optJSONObject(name) ?: continue
+            val h = component.optDouble("home", Double.NaN)
+            val d = component.optDouble("draw", Double.NaN)
+            val a = component.optDouble("away", Double.NaN)
+            if (h.isFinite() && d.isFinite() && a.isFinite() &&
+                kotlin.math.abs(h + d + a - 1.0) < 0.002
+            ) components[name] = Triple(h, d, a)
+        }
+        return components
     }
 
     fun save(
