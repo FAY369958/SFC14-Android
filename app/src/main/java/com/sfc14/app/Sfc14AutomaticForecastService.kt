@@ -311,7 +311,15 @@ object Sfc14AutomaticForecastService {
                 )
                 if (homeHistory == null || awayHistory == null) {
                     val fallback = marketOnly(fixture)
-                    if (fallback != null) forecastsByNumber[fixture.number] = fallback
+                    if (fallback != null) {
+                        forecastsByNumber[fixture.number] = fallback
+                        // Preserve odds-only fallback predictions in the same
+                        // pre-kickoff ledger so complete rounds can be scored later.
+                        ForecastSnapshotStore.save(
+                            snapshotFile, issue.issue, fixture, fallback,
+                            kickoffOverride = cutoff, rawForecast = fallback
+                        )
+                    }
                     val sourceDiagnostics = buildList {
                         competitionIndexResult.exceptionOrNull()?.message?.let {
                             add("Open-Matchday目录失败：$it")
