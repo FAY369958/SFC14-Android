@@ -23,6 +23,9 @@ jobs:
           name: SFC14-datasource-audit
           path: build/datasource-audit/report.txt
           if-no-files-found: error
+      - name: Inspect legacy working network adapters
+        run: |
+          python3 tools/inspect_legacy_network.py
       - name: Bundle uploaded historical match dataset
         run: |
           mkdir -p app/src/main/assets
