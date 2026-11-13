@@ -38,6 +38,13 @@ class Sfc14LivePredictionSmokeTest {
             assertEquals("官方期次必须返回完整14场", 14, issue.fixtures.size)
             assertEquals("官方场次编号必须完整", (1..14).toList(), issue.fixtures.map { it.number })
 
+            // Mirror the exact offline assets shipped in the APK so this
+            // end-to-end test validates the real cache-first history path.
+            (1..2).forEach { page ->
+                val source = File("src/main/assets/sporttery_history_page_${page}.json")
+                assertTrue("必须打包体彩历史赛果第${page}页", source.isFile && source.length() > 0L)
+                source.copyTo(File(cache, "sporttery_history_page_${page}.json"), overwrite = true)
+            }
             val result = Sfc14AutomaticForecastService.analyze(issue, cache)
             val predicted = result.fixtures.count { it.forecast != null }
             val failures = result.fixtures.filter { it.forecast == null }
