@@ -59,7 +59,7 @@ object SportteryOfficialApiSource {
             )
         }
         require(fixtures.size == 14 && fixtures.map { it.number }.toSet().size == 14) {
-            "官方接口第$issue期未返回完整14场（识别到${fixtures.size}场）"
+            "官方接口第${issue}期未返回完整14场（识别到${fixtures.size}场）"
         }
         return OfficialSfcIssue(issue, fixtures.sortedBy { it.number }, "$BASE?param=$PARAM&lotteryDrawNum=$issue")
     }
