@@ -92,4 +92,29 @@ class SportteryAnnouncementSourceTest {
         assertEquals(14, issue.fixtures.size)
         assertEquals("主队1", issue.fixtures.first().homeTeam)
     }
+
+    @Test
+    fun recentVerifiedNoticeSeedExpiresAfterFourteenDays() {
+        assertEquals(
+            true,
+            SportteryAnnouncementSource.isRecentVerifiedNotice(
+                "https://www.wztc.cn/system/2026/11/11/105870176.shtml",
+                java.time.LocalDate.parse("2026-11-13")
+            )
+        )
+        assertEquals(
+            false,
+            SportteryAnnouncementSource.isRecentVerifiedNotice(
+                "https://www.wztc.cn/system/2026/11/11/105870176.shtml",
+                java.time.LocalDate.parse("2026-11-27")
+            )
+        )
+        assertEquals(
+            false,
+            SportteryAnnouncementSource.isRecentVerifiedNotice(
+                "https://evil.example/system/2026/11/11/105870176.shtml",
+                java.time.LocalDate.parse("2026-11-13")
+            )
+        )
+    }
 }
