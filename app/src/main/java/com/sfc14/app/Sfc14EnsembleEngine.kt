@@ -154,7 +154,7 @@ object Sfc14EnsembleEngine {
         }
         val rh = ratings[homeKey] ?: return null
         val ra = ratings[awayKey] ?: return null
-        return 1.0 / (1.0 + 10.0.pow10(-((rh + 55.0 - ra) / 400.0)))
+        return 1.0 / (1.0 + Math.pow(10.0, -((rh + 55.0 - ra) / 400.0)))
     }
 
     /** Shin's insider-trading correction solved by bisection on z. */
