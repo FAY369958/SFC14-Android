@@ -1,5 +1,7 @@
 package com.sfc14.app
 
+import java.text.Normalizer
+
 /**
  * Applies only an explicitly verified official-name -> provider-name mapping.
  * No transliteration, substring, edit-distance or fuzzy matching is performed.
@@ -183,5 +185,7 @@ object VerifiedTeamAliases {
     }
 
     private fun normalize(value: String): String =
-        value.trim().lowercase().replace(Regex("\\s+"), " ")
+        Normalizer.normalize(value.trim().lowercase(), Normalizer.Form.NFD)
+            .replace(Regex("\\p{M}+"), "")
+            .replace(Regex("\\s+"), " ")
 }
