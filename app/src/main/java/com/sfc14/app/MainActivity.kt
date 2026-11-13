@@ -128,6 +128,15 @@ class MainActivity : Activity() {
                         }
                     }
                 }
+                (1..2).forEach { page ->
+                    runCatching {
+                        assets.open("sporttery_history_page_${page}.json").use { input ->
+                            File(dataDirectory, "sporttery_history_page_${page}.json").outputStream().use { output ->
+                                input.copyTo(output)
+                            }
+                        }
+                    }
+                }
                 val analysis = runCatching {
                     Sfc14PredictionApi.forecast(issue, dataDirectory)
                 }
