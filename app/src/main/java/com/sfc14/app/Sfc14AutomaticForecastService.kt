@@ -70,6 +70,16 @@ object Sfc14AutomaticForecastService {
         "澳超" to "A-Leagues"
     )
 
+    private fun safeCutoff(raw: String): String? {
+        val value = raw.trim().replace('/', '-')
+        val match = Regex("(20\\d{2}-\\d{1,2}-\\d{1,2})(?:[ T](\\d{1,2}):(\\d{2})(?::(\\d{2}))?)?").find(value)
+            ?: return null
+        val dateParts = match.groupValues[1].split('-')
+        val date = "${dateParts[0]}-${dateParts[1].padStart(2, '0')}-${dateParts[2].padStart(2, '0')}"
+        if (match.groupValues[2].isBlank()) return "${date}T00:00:00"
+        return "${date}T${match.groupValues[2].padStart(2, '0')}:${match.groupValues[3]}:${match.groupValues[4].ifBlank { "00" }}"
+    }
+
     private data class OpenLigaHistory(
         val matches: List<OpenLigaMatch>,
         val homeName: String,
@@ -111,6 +121,10 @@ object Sfc14AutomaticForecastService {
         val rowsByFolder = mutableMapOf<String, List<OpenLigaMatch>>()
         val openLigaLeagues by lazy { runCatching { OpenLigaDbSource.fetchAvailableLeagues() }.getOrDefault(emptyList()) }
         val openLigaRows = mutableMapOf<String, List<OpenLigaMatch>>()
+        val officialHistory by lazy {
+            runCatching { SportteryOfficialHistorySource.fetchHistoricalMatches(cacheDirectory, 500) }
+                .getOrDefault(emptyList())
+        }
         OpenLigaDbSource.configurePersistentCache(File(cacheDirectory, "openligadb"))
         val results = mutableListOf<AutomaticFixtureResult>()
         val forecastsByNumber = mutableMapOf<Int, Forecast>()
@@ -174,25 +188,43 @@ object Sfc14AutomaticForecastService {
                 val scheduled = resolveScheduledFixture(
                     matches, homeName, awayName, fixture.matchDate
                 )
-                if (scheduled == null) {
+                val cutoff = scheduled?.dateTime ?: safeCutoff(fixture.matchDate)
+                if (cutoff == null) {
                     val fallback = marketOnly(fixture)
                     if (fallback != null) forecastsByNumber[fixture.number] = fallback
                     results += AutomaticFixtureResult(
                         fixture, fallback,
-                        if (fallback != null) "历史赛程未匹配，采用官方胜平负赔率去水基线" else "未找到唯一历史赛程，且官方赔率不完整"
+                        if (fallback != null) "缺少可核验开赛时间，采用官方赔率去水基线" else "缺少可靠开赛时间，不能生成赛前历史预测"
                     )
                     return@forEach
                 }
-                val cutoff = scheduled.dateTime
-                    ?: run {
-                        results += AutomaticFixtureResult(fixture, null, "数据源没有可靠开赛时间")
-                        return@forEach
-                    }
+                val officialLeagueRows = officialHistory.asSequence()
+                    .filter { it.league.equals(fixture.competition, ignoreCase = true) ||
+                        it.league.equals(wantedLeague, ignoreCase = true) }
+                    .filter { it.kickoff != null && it.homeGoals != null && it.awayGoals != null }
+                    .map { row ->
+                        val hName = VerifiedTeamAliases.providerName(row.homeTeam, VerifiedTeamAliases.bundled)
+                        val aName = VerifiedTeamAliases.providerName(row.awayTeam, VerifiedTeamAliases.bundled)
+                        OpenLigaMatch(
+                            matchId = "${row.issue}_${row.matchNumber}".hashCode(),
+                            dateTime = row.kickoff,
+                            leagueName = row.league,
+                            season = row.kickoff!!.take(4).toIntOrNull() ?: 2026,
+                            homeTeam = hName,
+                            awayTeam = aName,
+                            homeTeamId = null,
+                            awayTeamId = null,
+                            finished = true,
+                            homeGoals = row.homeGoals,
+                            awayGoals = row.awayGoals
+                        )
+                    }.toList()
+                val historyMatches = (matches + officialLeagueRows).distinctBy { it.matchId }
                 val homeHistory = OpenLigaDbSource.summarizeTeam(
-                    matches, homeName, cutoff, maxMatches = 10, minMatches = 5
+                    historyMatches, homeName, cutoff, maxMatches = 10, minMatches = 5
                 )
                 val awayHistory = OpenLigaDbSource.summarizeTeam(
-                    matches, awayName, cutoff, maxMatches = 10, minMatches = 5
+                    historyMatches, awayName, cutoff, maxMatches = 10, minMatches = 5
                 )
                 if (homeHistory == null || awayHistory == null) {
                     val fallback = marketOnly(fixture)
@@ -204,7 +236,7 @@ object Sfc14AutomaticForecastService {
                     return@forEach
                 }
 
-                val priorMatches = matches.filter {
+                val priorMatches = historyMatches.filter {
                     it.finished && it.homeGoals != null && it.awayGoals != null &&
                         !it.dateTime.isNullOrBlank() && it.dateTime < cutoff
                 }
@@ -227,7 +259,7 @@ object Sfc14AutomaticForecastService {
                     homeHistory = homeHistory,
                     awayHistory = awayHistory,
                     leagueAverage = leagueAverage.coerceIn(0.7, 2.2),
-                    historicalMatches = matches,
+                    historicalMatches = historyMatches,
                     cutoff = cutoff,
                     marketOdds = Triple(fixture.homeOdds, fixture.drawOdds, fixture.awayOdds)
                 )
