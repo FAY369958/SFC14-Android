@@ -116,7 +116,7 @@ class MainActivity : Activity() {
                     }
                 }
                 val analysis = runCatching {
-                    Sfc14AutomaticForecastService.analyze(issue, dataDirectory)
+                    Sfc14PredictionApi.forecast(issue, dataDirectory)
                 }
                 val forecast = analysis.getOrNull()
                 val analysisError = analysis.exceptionOrNull()?.message
