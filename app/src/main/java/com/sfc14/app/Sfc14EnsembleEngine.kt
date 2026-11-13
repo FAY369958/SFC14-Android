@@ -65,6 +65,17 @@ object Sfc14EnsembleEngine {
         return components
     }
 
+    /** Public 1X2 market baseline; prefer Shin correction, then normalized implied odds. */
+    fun marketProbabilities(odds: Triple<Double?, Double?, Double?>): Triple<Double, Double, Double>? {
+        shinProbabilities(odds)?.let { return it }
+        val prices = listOf(odds.first, odds.second, odds.third)
+        if (prices.any { it == null || !it.isFinite() || it <= 1.0 }) return null
+        val raw = prices.map { 1.0 / it!! }
+        val total = raw.sum()
+        if (!total.isFinite() || total <= 0.0) return null
+        return Triple(raw[0] / total, raw[1] / total, raw[2] / total)
+    }
+
     fun combineComponents(
         base: Forecast,
         components: Sfc14ModelProbabilities,

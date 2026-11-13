@@ -137,12 +137,12 @@ object Sfc14AutomaticForecastService {
         val results = mutableListOf<AutomaticFixtureResult>()
         val forecastsByNumber = mutableMapOf<Int, Forecast>()
         fun marketOnly(f: OfficialSfcFixture): Forecast? {
-            val odds = listOf(f.homeOdds, f.drawOdds, f.awayOdds)
-            if (odds.any { it == null || !it.isFinite() || it <= 1.0 }) return null
-            val raw = odds.map { 1.0 / it!! }
-            val sum = raw.sum()
-            if (!sum.isFinite() || sum <= 0.0) return null
-            return Forecast(raw[0] / sum, raw[1] / sum, raw[2] / sum, 0.0, 0.0)
+            val probabilities = Sfc14EnsembleEngine.marketProbabilities(
+                Triple(f.homeOdds, f.drawOdds, f.awayOdds)
+            ) ?: return null
+            return Forecast(
+                probabilities.first, probabilities.second, probabilities.third, 0.0, 0.0
+            )
         }
         issue.fixtures.sortedBy { it.number }.forEach { fixture ->
             try {
