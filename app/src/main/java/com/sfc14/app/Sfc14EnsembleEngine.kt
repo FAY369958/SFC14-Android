@@ -15,7 +15,7 @@ typealias Sfc14ModelProbabilities = Map<String, Triple<Double, Double, Double>>
  * forecasts whose outcomes are already known.
  */
 object Sfc14EnsembleEngine {
-    const val MODEL_VERSION = "2026.11.ensemble.3"
+    const val MODEL_VERSION = "2026.11.ensemble.4"
     private const val MAX_GOALS = 10
 
     fun componentProbabilities(
@@ -45,11 +45,10 @@ object Sfc14EnsembleEngine {
         components["bivariate_poisson"] = scoreMatrix(
             poisson.expectedHomeGoals, poisson.expectedAwayGoals, shared, 0.0
         )
-        // Direct Skellam distribution for the goal difference, independently
-        // evaluated through the modified Bessel-I series.
-        components["skellam"] = skellamProbabilities(
-            poisson.expectedHomeGoals, poisson.expectedAwayGoals
-        )
+        // Skellam is retained as a mathematical diagnostic utility below,
+        // but is not assigned a second ensemble vote: for independent Poisson
+        // goal counts its 1X2 probabilities are the same distribution as the
+        // score-matrix Poisson component, so weighting both would double-count it.
 
         // Gamma-Poisson posterior shrinkage of attack and defensive concession rates.
         val priorMatches = 5.0
