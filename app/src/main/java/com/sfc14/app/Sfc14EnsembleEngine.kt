@@ -2,17 +2,91 @@ package com.sfc14.app
 
 import kotlin.math.exp
 import kotlin.math.ln
-import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.sqrt
 
+/** One independently calculated 1X2 probability vector per model. */
+typealias Sfc14ModelProbabilities = Map<String, Triple<Double, Double, Double>>
+
 /**
- * Transparent, deterministic probability ensemble. Component models are kept
- * separate so future chronological validation can estimate weights without
- * contaminating the current forecast with post-kickoff information.
+ * Deterministic multi-model probability stack. Components remain separately
+ * observable so their weights can later be learned only from prior frozen
+ * forecasts whose outcomes are already known.
  */
 object Sfc14EnsembleEngine {
     private const val MAX_GOALS = 10
+    private val modelNames = listOf(
+        "poisson", "dixon_coles", "bivariate_poisson",
+        "skellam", "bayesian_attack_defence", "elo", "shin_market"
+    )
+
+    fun componentProbabilities(
+        poisson: Forecast,
+        homeHistory: TeamHistorySummary,
+        awayHistory: TeamHistorySummary,
+        leagueAverage: Double,
+        historicalMatches: List<OpenLigaMatch>,
+        cutoff: String,
+        marketOdds: Triple<Double?, Double?, Double?>
+    ): Sfc14ModelProbabilities {
+        val components = linkedMapOf<String, Triple<Double, Double, Double>>()
+        components["poisson"] = Triple(poisson.homeWin, poisson.draw, poisson.awayWin)
+        components["dixon_coles"] = scoreMatrix(
+            poisson.expectedHomeGoals, poisson.expectedAwayGoals, 0.0, -0.08
+        )
+        val shared = min(poisson.expectedHomeGoals, poisson.expectedAwayGoals) * 0.08
+        components["bivariate_poisson"] = scoreMatrix(
+            poisson.expectedHomeGoals, poisson.expectedAwayGoals, shared, 0.0
+        )
+        // The Skellam distribution is the exact goal-difference law induced by
+        // independent Poisson scores; summing the score matrix is equivalent.
+        components["skellam"] = scoreMatrix(
+            poisson.expectedHomeGoals, poisson.expectedAwayGoals, 0.0, 0.0
+        )
+
+        // Gamma-Poisson posterior shrinkage of attack and defensive concession rates.
+        val priorMatches = 5.0
+        val homeAttack = posteriorRate(homeHistory.goalsForPerMatch, homeHistory.matches, leagueAverage, priorMatches)
+        val awayDefense = posteriorRate(awayHistory.goalsAgainstPerMatch, awayHistory.matches, leagueAverage, priorMatches)
+        val awayAttack = posteriorRate(awayHistory.goalsForPerMatch, awayHistory.matches, leagueAverage, priorMatches)
+        val homeDefense = posteriorRate(homeHistory.goalsAgainstPerMatch, homeHistory.matches, leagueAverage, priorMatches)
+        val bayesHomeLambda = (homeAttack * awayDefense / leagueAverage * 1.08).coerceIn(0.08, 4.5)
+        val bayesAwayLambda = (awayAttack * homeDefense / leagueAverage).coerceIn(0.08, 4.5)
+        components["bayesian_attack_defence"] = scoreMatrix(bayesHomeLambda, bayesAwayLambda, 0.0, 0.0)
+
+        val elo = eloProbabilities(historicalMatches, cutoff, homeHistory.teamName, awayHistory.teamName)
+        if (elo != null) {
+            val draw = poisson.draw.coerceIn(0.02, 0.65)
+            val nonDraw = 1.0 - draw
+            components["elo"] = Triple(nonDraw * elo, draw, nonDraw * (1.0 - elo))
+        }
+        shinProbabilities(marketOdds)?.let { components["shin_market"] = it }
+        return components
+    }
+
+    fun combineComponents(
+        base: Forecast,
+        components: Sfc14ModelProbabilities,
+        learnedWeights: Map<String, Double> = emptyMap()
+    ): Forecast {
+        val valid = components.filterValues { p ->
+            p.all { it.isFinite() && it >= 0.0 } &&
+                kotlin.math.abs(p.first + p.second + p.third - 1.0) < 0.002
+        }
+        if (valid.isEmpty()) return base
+        val weighted = valid.mapNotNull { (name, p) ->
+            val weight = learnedWeights[name]?.takeIf { it.isFinite() && it > 0.0 } ?: 1.0
+            Triple(p, weight, name)
+        }
+        val weightSum = weighted.sumOf { it.second }
+        if (weightSum <= 0.0) return base
+        val h = weighted.sumOf { it.first.first * it.second } / weightSum
+        val d = weighted.sumOf { it.first.second * it.second } / weightSum
+        val a = weighted.sumOf { it.first.third * it.second } / weightSum
+        val total = h + d + a
+        require(total.isFinite() && total > 0.0)
+        return base.copy(homeWin = h / total, draw = d / total, awayWin = a / total)
+    }
 
     fun combine(
         poisson: Forecast,
@@ -21,65 +95,16 @@ object Sfc14EnsembleEngine {
         leagueAverage: Double,
         historicalMatches: List<OpenLigaMatch>,
         cutoff: String,
-        marketOdds: Triple<Double?, Double?, Double?>
-    ): Forecast {
-        val components = mutableListOf<Triple<Double, Double, Double>>()
-        components += Triple(poisson.homeWin, poisson.draw, poisson.awayWin)
-
-        // Dixon-Coles low-score dependence correction.
-        components += scoreMatrix(
-            poisson.expectedHomeGoals, poisson.expectedAwayGoals,
-            common = 0.0, rho = -0.08
-        )
-
-        // Bivariate Poisson: a small shared scoring component models match tempo.
-        val shared = min(poisson.expectedHomeGoals, poisson.expectedAwayGoals) * 0.08
-        components += scoreMatrix(
-            poisson.expectedHomeGoals, poisson.expectedAwayGoals,
-            common = shared, rho = 0.0
-        )
-
-        // Skellam score-difference distribution (computed from the same
-        // independent Poisson marginals, then summed by goal difference).
-        components += scoreMatrix(
-            poisson.expectedHomeGoals, poisson.expectedAwayGoals,
-            common = 0.0, rho = 0.0
-        )
-
-        // Gamma-Poisson posterior shrinkage for attack/defence rates.
-        val priorMatches = 5.0
-        val homeAttack = posteriorRate(homeHistory.goalsForPerMatch, homeHistory.matches, leagueAverage, priorMatches)
-        val awayDefense = posteriorRate(awayHistory.goalsAgainstPerMatch, awayHistory.matches, leagueAverage, priorMatches)
-        val awayAttack = posteriorRate(awayHistory.goalsForPerMatch, awayHistory.matches, leagueAverage, priorMatches)
-        val homeDefense = posteriorRate(homeHistory.goalsAgainstPerMatch, homeHistory.matches, leagueAverage, priorMatches)
-        val bayesHomeLambda = (homeAttack * awayDefense / leagueAverage * 1.08).coerceIn(0.08, 4.5)
-        val bayesAwayLambda = (awayAttack * homeDefense / leagueAverage).coerceIn(0.08, 4.5)
-        components += scoreMatrix(bayesHomeLambda, bayesAwayLambda, 0.0, 0.0)
-
-        // Sequential Elo ratings are reconstructed only from finished games
-        // whose timestamps are strictly earlier than this fixture's kickoff.
-        val elo = eloProbabilities(historicalMatches, cutoff, homeHistory.teamName, awayHistory.teamName)
-        if (elo != null) {
-            val draw = poisson.draw.coerceIn(0.02, 0.65)
-            val nonDraw = 1.0 - draw
-            val eloHomeShare = elo / (elo + (1.0 - elo))
-            components += Triple(nonDraw * eloHomeShare, draw, nonDraw * (1.0 - eloHomeShare))
-        }
-
-        // Shin de-vigged 1X2 market probabilities, if all three prices exist.
-        shinProbabilities(marketOdds)?.let { components += it }
-
-        val h = components.map { it.first }.average()
-        val d = components.map { it.second }.average()
-        val a = components.map { it.third }.average()
-        val total = h + d + a
-        require(total.isFinite() && total > 0.0)
-        return poisson.copy(
-            homeWin = h / total,
-            draw = d / total,
-            awayWin = a / total
-        )
-    }
+        marketOdds: Triple<Double?, Double?, Double?>,
+        learnedWeights: Map<String, Double> = emptyMap()
+    ): Forecast = combineComponents(
+        poisson,
+        componentProbabilities(
+            poisson, homeHistory, awayHistory, leagueAverage,
+            historicalMatches, cutoff, marketOdds
+        ),
+        learnedWeights
+    )
 
     private fun posteriorRate(rate: Double, count: Int, prior: Double, priorCount: Double): Double =
         ((rate * count + prior * priorCount) / (count + priorCount)).coerceIn(0.05, 4.5)
@@ -142,7 +167,7 @@ object Sfc14EnsembleEngine {
             if (h.isBlank() || a.isBlank()) continue
             val rh = ratings[h] ?: 1500.0
             val ra = ratings[a] ?: 1500.0
-            val expected = 1.0 / (1.0 + Math.pow(10.0, -((rh + 55.0 - ra) / 400.0)))
+            val expected = 1.0 / (1.0 + kotlin.math.pow(10.0, -((rh + 55.0 - ra) / 400.0)))
             val actual = when {
                 m.homeGoals!! > m.awayGoals!! -> 1.0
                 m.homeGoals == m.awayGoals -> 0.5
@@ -155,7 +180,7 @@ object Sfc14EnsembleEngine {
         }
         val rh = ratings[homeKey] ?: return null
         val ra = ratings[awayKey] ?: return null
-        return 1.0 / (1.0 + Math.pow(10.0, -((rh + 55.0 - ra) / 400.0)))
+        return 1.0 / (1.0 + kotlin.math.pow(10.0, -((rh + 55.0 - ra) / 400.0)))
     }
 
     /** Shin's insider-trading correction solved by bisection on z. */
