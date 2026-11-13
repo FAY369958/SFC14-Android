@@ -133,8 +133,8 @@ object Sfc14EnsembleEngine {
         val awayKey = awayTeam.trim().lowercase()
         val ordered = matches.asSequence()
             .filter { it.finished && it.homeGoals != null && it.awayGoals != null }
-            .filter { !it.dateTime.isNullOrBlank() && it.dateTime < cutoff }
-            .sortedBy { it.dateTime }
+            .filter { MatchTime.parseInstant(it.dateTime)?.isBefore(MatchTime.parseInstant(cutoff)) == true }
+            .sortedBy { MatchTime.parseInstant(it.dateTime) }
         for (m in ordered) {
             val h = m.homeTeam.trim().lowercase()
             val a = m.awayTeam.trim().lowercase()

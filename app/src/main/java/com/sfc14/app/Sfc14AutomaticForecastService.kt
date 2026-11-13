@@ -228,9 +228,11 @@ object Sfc14AutomaticForecastService {
                     return@forEach
                 }
 
+                val cutoffInstant = MatchTime.parseInstant(cutoff)
+                    ?: error("开赛时间无法统一解析")
                 val priorMatches = historyMatches.filter {
                     it.finished && it.homeGoals != null && it.awayGoals != null &&
-                        !it.dateTime.isNullOrBlank() && it.dateTime < cutoff
+                        MatchTime.parseInstant(it.dateTime)?.isBefore(cutoffInstant) == true
                 }
                 val leagueAverage = if (priorMatches.size >= 10) {
                     priorMatches.sumOf { it.homeGoals!! + it.awayGoals!! }.toDouble() /
