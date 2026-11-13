@@ -96,7 +96,8 @@ object Sfc14EnsembleEngine {
         learnedWeights: Map<String, Double> = emptyMap()
     ): Forecast {
         val valid = components.filterValues { p ->
-            listOf(p.first, p.second, p.third).all { it.isFinite() && it >= 0.0 } &&
+            p.first.isFinite() && p.second.isFinite() && p.third.isFinite() &&
+                p.first >= 0.0 && p.second >= 0.0 && p.third >= 0.0 &&
                 kotlin.math.abs(p.first + p.second + p.third - 1.0) < 0.002
         }
         if (valid.isEmpty()) return base
