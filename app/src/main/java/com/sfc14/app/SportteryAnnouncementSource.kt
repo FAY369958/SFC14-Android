@@ -11,7 +11,10 @@ data class OfficialSfcFixture(
     val competition: String,
     val homeTeam: String,
     val awayTeam: String,
-    val matchDate: String
+    val matchDate: String,
+    val homeOdds: Double? = null,
+    val drawOdds: Double? = null,
+    val awayOdds: Double? = null
 )
 
 data class OfficialSfcIssue(

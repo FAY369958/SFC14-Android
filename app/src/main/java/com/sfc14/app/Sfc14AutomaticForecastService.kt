@@ -77,6 +77,23 @@ object Sfc14AutomaticForecastService {
         val rowsByFolder = mutableMapOf<String, List<OpenLigaMatch>>()
         val results = mutableListOf<AutomaticFixtureResult>()
         val historyInputs = mutableListOf<FixtureHistoryInput>()
+        val forecastsByNumber = mutableMapOf<Int, Forecast>()
+        fun marketOnly(f: OfficialSfcFixture): Forecast? {
+            val odds = listOf(f.homeOdds, f.drawOdds, f.awayOdds)
+            if (odds.any { it == null || !it.isFinite() || it <= 1.0 }) return null
+            val raw = odds.map { 1.0 / it!! }
+            val sum = raw.sum()
+            if (!sum.isFinite() || sum <= 0.0) return null
+            return Forecast(raw[0] / sum, raw[1] / sum, raw[2] / sum, 0.0, 0.0)
+        }
+        fun blendWithMarket(model: Forecast, f: OfficialSfcFixture): Forecast {
+            val market = marketOnly(f) ?: return model
+            val h = 0.5 * model.homeWin + 0.5 * market.homeWin
+            val d = 0.5 * model.draw + 0.5 * market.draw
+            val a = 0.5 * model.awayWin + 0.5 * market.awayWin
+            val total = h + d + a
+            return model.copy(homeWin = h / total, draw = d / total, awayWin = a / total)
+        }
 
         issue.fixtures.sortedBy { it.number }.forEach { fixture ->
             try {
@@ -86,9 +103,12 @@ object Sfc14AutomaticForecastService {
                     it.leagueName.equals(wantedLeague, ignoreCase = true)
                 }
                 if (candidates.size != 1) {
+                    val fallback = marketOnly(fixture)
+                    if (fallback != null) forecastsByNumber[fixture.number] = fallback
                     results += AutomaticFixtureResult(
-                        fixture, null,
-                        if (candidates.isEmpty()) "免费数据目录没有找到对应赛事"
+                        fixture, fallback,
+                        if (fallback != null) "历史赛事目录未覆盖，采用官方胜平负赔率去水基线"
+                        else if (candidates.isEmpty()) "免费历史目录没有对应赛事，官方赔率也未齐全"
                         else "赛事对应到多个数据目录，拒绝猜测"
                     )
                     return@forEach
@@ -110,9 +130,11 @@ object Sfc14AutomaticForecastService {
                     matches, homeName, awayName, fixture.matchDate
                 )
                 if (scheduled == null) {
+                    val fallback = marketOnly(fixture)
+                    if (fallback != null) forecastsByNumber[fixture.number] = fallback
                     results += AutomaticFixtureResult(
-                        fixture, null,
-                        "未找到同赛事、同主客顺序、同日期的唯一赛程"
+                        fixture, fallback,
+                        if (fallback != null) "历史赛程未匹配，采用官方胜平负赔率去水基线" else "未找到唯一历史赛程，且官方赔率不完整"
                     )
                     return@forEach
                 }
@@ -128,8 +150,11 @@ object Sfc14AutomaticForecastService {
                     matches, awayName, cutoff, maxMatches = 10, minMatches = 5
                 )
                 if (homeHistory == null || awayHistory == null) {
+                    val fallback = marketOnly(fixture)
+                    if (fallback != null) forecastsByNumber[fixture.number] = fallback
                     results += AutomaticFixtureResult(
-                        fixture, null, "开赛前可用完赛样本不足5场"
+                        fixture, fallback,
+                        if (fallback != null) "赛前历史样本不足，采用官方胜平负赔率去水基线" else "开赛前可用完赛样本不足5场，官方赔率也不完整"
                     )
                     return@forEach
                 }
@@ -161,38 +186,27 @@ object Sfc14AutomaticForecastService {
             }
         }
 
-        val assembly = if (historyInputs.size == 14) {
+        val selection = if (forecastsByNumber.size == 14) {
             runCatching {
-                Sfc14ForecastAssembler.assemble(issue.issue, historyInputs).selection
-            }
+                Sfc14Selection.create(issue.fixtures.map { fixture ->
+                    PredictedFixture(
+                        fixture.number, fixture.homeTeam, fixture.awayTeam,
+                        forecastsByNumber.getValue(fixture.number)
+                    )
+                })
+            }.getOrNull()
         } else null
-        val selection = assembly?.getOrNull()
 
-        val completedResults = if (selection == null) {
-            val error = assembly?.exceptionOrNull()?.message
-            if (error.isNullOrBlank()) results
-            else results.map { item ->
-                if (item.forecast == null && item.detail == "赛程、球队和开赛前历史样本已匹配") {
-                    item.copy(detail = "模型计算失败：" + error)
-                } else item
-            }
-        } else {
-            val predictions = selection.all14.associateBy { it.matchNumber }
-            results.map { result ->
-                val prediction = predictions[result.fixture.number]
-                if (prediction == null) result
-                else result.copy(
-                    forecast = prediction.forecast,
-                    detail = "已完成赛前概率计算"
-                )
-            }
+        val completedResults = results.map { item ->
+            val forecast = forecastsByNumber[item.fixture.number]
+            if (forecast != null) item.copy(forecast = forecast) else item
         }
 
         return AutomaticSfc14Result(
             issue = issue.issue,
             fixtures = completedResults.sortedBy { it.fixture.number },
             selection = selection,
-            dataSource = "中国竞彩网官方赛程 + Open-Matchday免费赛果CSV"
+            dataSource = "中国竞彩网官方赛程/赔率 + Open-Matchday免费历史赛果"
         )
     }
 }

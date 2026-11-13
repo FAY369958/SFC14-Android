@@ -1,0 +1,106 @@
+package com.sfc14.app
+
+import org.json.JSONObject
+import java.io.File
+import java.net.HttpURLConnection
+import java.net.URL
+
+/**
+ * Official Sporttery 14-match API adapter ported from the user's earlier source.
+ * It discovers the selling issue first, then retrieves that issue's exact 14 fixtures.
+ * Market odds are optional: unpublished odds remain null and are never fabricated.
+ */
+object SportteryOfficialApiSource {
+    private const val BASE = "https://webapi.sporttery.cn/gateway/lottery/getFootBallMatchV1.qry"
+    private const val PARAM = "90,0"
+
+    fun fetchLatestIssue(cacheDirectory: File? = null): OfficialSfcIssue {
+        val periods = get("$BASE?param=$PARAM&sellStatus=0&termLimits=10")
+        val root = JSONObject(periods)
+        require(root.optString("errorCode") == "0" || root.optBoolean("success")) {
+            "官方期次接口返回错误：${root.optString("errorMsg", "未知错误")}"
+        }
+        val value = root.optJSONObject("value") ?: error("官方期次接口缺少value")
+        val list = value.optJSONArray("sfclist") ?: error("官方接口没有在售期次")
+        val issue = (0 until list.length()).asSequence()
+            .map { list.optString(it).trim() }
+            .firstOrNull { it.matches(Regex("\\d{5}")) }
+            ?: error("官方接口没有有效的5位期号")
+        val body = get("$BASE?param=$PARAM&lotteryDrawNum=$issue&sellStatus=0&termLimits=10")
+        val parsed = parseIssue(body, issue)
+        cacheDirectory?.let { cache(it, body, issue) }
+        return parsed
+    }
+
+    private fun parseIssue(body: String, issue: String): OfficialSfcIssue {
+        val root = JSONObject(body)
+        require(root.optString("errorCode") == "0" || root.optBoolean("success")) {
+            "官方赛程接口返回错误：${root.optString("errorMsg", "未知错误")}"
+        }
+        val value = root.optJSONObject("value") ?: error("官方赛程缺少value")
+        val round = value.optJSONObject("sfcMatch") ?: error("官方赛程缺少sfcMatch")
+        val list = round.optJSONArray("matchList") ?: error("官方赛程缺少matchList")
+        val fixtures = mutableListOf<OfficialSfcFixture>()
+        for (i in 0 until list.length()) {
+            val item = list.optJSONObject(i) ?: continue
+            val number = item.optInt("matchNum", -1)
+            if (number !in 1..14) continue
+            val home = item.optString("masterTeamAllName").trim()
+            val away = item.optString("guestTeamAllName").trim()
+            if (home.isBlank() || away.isBlank()) continue
+            fixtures += OfficialSfcFixture(
+                issue = issue, number = number,
+                competition = item.optString("matchName").trim(),
+                homeTeam = home, awayTeam = away,
+                matchDate = normalizeDate(item.optString("startTime")),
+                homeOdds = parseOdds(item, "h"),
+                drawOdds = parseOdds(item, "d"),
+                awayOdds = parseOdds(item, "a")
+            )
+        }
+        require(fixtures.size == 14 && fixtures.map { it.number }.toSet().size == 14) {
+            "官方接口第$issue期未返回完整14场（识别到${fixtures.size}场）"
+        }
+        return OfficialSfcIssue(issue, fixtures.sortedBy { it.number }, "$BASE?param=$PARAM&lotteryDrawNum=$issue")
+    }
+
+    private fun parseOdds(item: JSONObject, key: String): Double? {
+        val value = item.optString(key).trim().toDoubleOrNull() ?: return null
+        return value.takeIf { it.isFinite() && it > 1.0 && it < 1000.0 }
+    }
+
+    private fun normalizeDate(raw: String): String {
+        val s = raw.trim().replace('/', '-')
+        val m = Regex("(20\\d{2})-(\\d{1,2})-(\\d{1,2})(?:[ T](\\d{1,2}):(\\d{2}))?").find(s)
+            ?: return s
+        val date = "${m.groupValues[1]}-${m.groupValues[2].padStart(2, '0')}-${m.groupValues[3].padStart(2, '0')}"
+        return if (m.groupValues[4].isBlank()) date else "${date}T${m.groupValues[4].padStart(2, '0')}:${m.groupValues[5]}:00"
+    }
+
+    private fun get(address: String): String {
+        val connection = (URL(address).openConnection() as HttpURLConnection).apply {
+            requestMethod = "GET"
+            connectTimeout = 12000
+            readTimeout = 18000
+            instanceFollowRedirects = true
+            setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android 12) AppleWebKit/537.36 Chrome/120 Mobile Safari/537.36")
+            setRequestProperty("Referer", "https://www.sporttery.cn/")
+            setRequestProperty("Accept", "application/json,text/plain,*/*")
+        }
+        try {
+            val status = connection.responseCode
+            require(status in 200..299) { "中国体彩网官方接口HTTP $status" }
+            return connection.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
+        } finally {
+            connection.disconnect()
+        }
+    }
+
+    private fun cache(directory: File, body: String, issue: String) {
+        runCatching {
+            directory.mkdirs()
+            File(directory, "official_api_${issue}.json").writeText(body, Charsets.UTF_8)
+            File(directory, "official_api_latest_issue.txt").writeText(issue, Charsets.UTF_8)
+        }
+    }
+}
