@@ -24,6 +24,15 @@ class Sfc14LivePredictionSmokeTest {
             } catch (error: Throwable) {
                 println("LIVE_SFC14_OFFICIAL_ISSUE_FETCH_ERROR=${error.javaClass.name}: ${error.message}")
                 error.printStackTrace(System.out)
+                // GitHub-hosted runners can be denied by Sporttery's network
+                // edge (HTTP 567) even while the same official endpoint is
+                // reachable from the user's Android network. Treat that as
+                // an environment limitation, not as a failed model test.
+                // On any other failure, keep the smoke test strict.
+                org.junit.Assume.assumeFalse(
+                    "云端CI出口被中国体彩网HTTP 567拦截；真实联网结果需在用户手机网络验证",
+                    error.message.orEmpty().contains("HTTP 567")
+                )
                 throw error
             }
             assertEquals("官方期次必须返回完整14场", 14, issue.fixtures.size)
