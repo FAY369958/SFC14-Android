@@ -15,7 +15,7 @@ typealias Sfc14ModelProbabilities = Map<String, Triple<Double, Double, Double>>
  * forecasts whose outcomes are already known.
  */
 object Sfc14EnsembleEngine {
-    const val MODEL_VERSION = "2026.11.ensemble.10"
+    const val MODEL_VERSION = "2026.11.ensemble.11"
     private const val MAX_GOALS = 10
 
     fun componentProbabilities(
@@ -35,10 +35,12 @@ object Sfc14EnsembleEngine {
         }
         // Estimate low-score dependence and shared-goal covariance from
         // completed league matches strictly before this fixture.
-        val dixonColesRho = estimateDixonColesRho(eligibleLeagueMatches)
-        components["dixon_coles"] = scoreMatrix(
-            poisson.expectedHomeGoals, poisson.expectedAwayGoals, 0.0, dixonColesRho
-        )
+        if (eligibleLeagueMatches.size >= 30) {
+            val dixonColesRho = estimateDixonColesRho(eligibleLeagueMatches)
+            components["dixon_coles"] = scoreMatrix(
+                poisson.expectedHomeGoals, poisson.expectedAwayGoals, 0.0, dixonColesRho
+            )
+        }
         val shared = estimateSharedGoalComponent(
             eligibleLeagueMatches, poisson.expectedHomeGoals, poisson.expectedAwayGoals
         )
