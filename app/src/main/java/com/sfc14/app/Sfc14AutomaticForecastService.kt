@@ -161,8 +161,8 @@ object Sfc14AutomaticForecastService {
                 val csvMatches = if (candidates.size == 1) {
                     val competition = candidates.single()
                     rowsByFolder.getOrPut(competition.folder) {
-                        OpenMatchdayCsvSource.fetchResults(
-                            csvCache, competition.folder, competition.seasonCode
+                        OpenMatchdayCsvSource.fetchHistoricalResults(
+                            csvCache, competition.folder, competition.seasonCode, seasonsBack = 3
                         )
                     }
                 } else emptyList()
