@@ -14,16 +14,21 @@ object Sfc14PredictionApi {
     const val API_VERSION = "1.0"
     const val MODEL_VERSION = Sfc14EnsembleEngine.MODEL_VERSION
 
+    /** Exact component identifiers emitted by the current ensemble implementation. */
     val registeredModels: List<String> = listOf(
-        "independent_poisson",
+        "poisson",
         "dixon_coles",
         "bivariate_poisson",
         "bayesian_attack_defence",
-        "time_decay_elo",
+        "elo",
         "shin_market",
-        "normalized_market_fallback",
-        "rolling_draw_calibration",
-        "frozen_forecast_weight_learning"
+        "market_implied"
+    )
+
+    /** Meta-learning layers are exposed separately; they are not standalone match models. */
+    val learningLayers: List<String> = listOf(
+        "frozen_forecast_weight_learning",
+        "draw_probability_calibration"
     )
 
     /** Fetches the latest official issue, then runs the complete automatic pipeline. */
@@ -52,7 +57,7 @@ object Sfc14PredictionApi {
             .put("issue", result.issue)
             .put("ready", result.ready)
             .put("dataSource", result.dataSource)
-            .put("modelsRegistered", JSONArray(registeredModels))
+            .put("modelsRegistered", JSONArray(registeredModels))\n            .put("learningLayers", JSONArray(learningLayers))
         val matches = JSONArray()
         result.fixtures.sortedBy { it.fixture.number }.forEach { item ->
             val row = JSONObject()
