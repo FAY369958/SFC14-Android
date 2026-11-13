@@ -353,6 +353,7 @@ object Sfc14AutomaticForecastService {
                 // A country such as Germany may have recent friendlies, qualifiers
                 // and Nations League games; restricting to 欧国联 can leave fewer
                 // than five samples and suppress every prediction in a round.
+                onProgress?.invoke("第${fixture.number}场：正在整理体彩历史赛果和球队名称…")
                 val officialTeamRows = officialHistory.asSequence()
                     .filter { it.kickoff != null && it.homeGoals != null && it.awayGoals != null }
                     .map { row ->
@@ -396,6 +397,7 @@ object Sfc14AutomaticForecastService {
                 val historyMatches = (matches + officialTeamRows).distinctBy {
                     "${it.dateTime}|${it.homeTeam.lowercase()}|${it.awayTeam.lowercase()}|${it.homeGoals}|${it.awayGoals}"
                 }
+                onProgress?.invoke("第${fixture.number}场：正在统计两队赛前近况…")
                 val homeHistory = OpenLigaDbSource.summarizeTeam(
                     historyMatches, homeName, cutoff, maxMatches = 10, minMatches = 1
                 )
@@ -442,6 +444,7 @@ object Sfc14AutomaticForecastService {
                         (2.0 * priorMatches.size)
                 } else 1.35
 
+                onProgress?.invoke("第${fixture.number}场：正在计算泊松、贝叶斯和赔率融合模型…")
                 val modelForecast = Sfc14ForecastEngine.predictFromHistory(
                     issue = issue.issue,
                     matchNumber = fixture.number,
