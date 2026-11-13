@@ -89,8 +89,8 @@ object OpenMatchdayCsvSource {
         require(folder.matches(Regex("[A-Z0-9]+_[A-Z0-9]+_[a-z0-9-]+"))) {
             "赛事目录名称无效"
         }
-        require(seasonCode.matches(Regex("(?:2026|2627)"))) {
-            "当前数据源只配置了2026及2026/27赛季"
+        require(seasonCode.matches(Regex("(?:20\\d{2}|\\d{4})"))) {
+            "赛事赛季代码格式无效"
         }
         val cacheFile = File(cacheDirectory, "open_matchday_${folder}_${seasonCode}.csv")
         val address = "$BASE_URL/$folder/results_$seasonCode.csv"
@@ -117,9 +117,46 @@ object OpenMatchdayCsvSource {
         }
 
         val leagueLabel = "$folder ($seasonCode)"
-        // Both supported codes currently start in calendar year 2026.
-        val seasonStartYear = 2026
+        val seasonStartYear = seasonStartYear(seasonCode)
         return OpenMatchdayCsvParser.parseResults(csv, leagueLabel, seasonStartYear)
+    }
+
+    /**
+     * Loads the current season plus up to [seasonsBack] prior seasons.
+     * Missing older files are skipped; all returned records retain unique IDs.
+     */
+    fun fetchHistoricalResults(
+        cacheDirectory: File,
+        folder: String,
+        currentSeasonCode: String,
+        seasonsBack: Int = 3
+    ): List<OpenLigaMatch> {
+        require(seasonsBack in 0..8)
+        val codes = buildList {
+            add(currentSeasonCode)
+            var year = seasonStartYear(currentSeasonCode)
+            repeat(seasonsBack) {
+                year -= 1
+                add(if (folder.substringBefore('_') in calendarYearCountries) {
+                    year.toString()
+                } else {
+                    "${(year % 100).toString().padStart(2, '0')}${((year + 1) % 100).toString().padStart(2, '0')}"
+                })
+            }
+        }.distinct()
+        return codes.flatMap { code ->
+            runCatching { fetchResults(cacheDirectory, folder, code) }
+                .getOrDefault(emptyList())
+                .map { match ->
+                    match.copy(matchId = "${code}_${match.matchId}".hashCode())
+                }
+        }.distinctBy { it.matchId }
+    }
+
+    private fun seasonStartYear(code: String): Int {
+        if (code.matches(Regex("20\\d{2}"))) return code.toInt()
+        require(code.matches(Regex("\\d{4}"))) { "赛季代码无效：$code" }
+        return 2000 + code.substring(0, 2).toInt()
     }
 
     private fun download(address: String): String {
