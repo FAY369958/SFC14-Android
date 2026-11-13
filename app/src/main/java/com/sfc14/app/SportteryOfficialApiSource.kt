@@ -96,32 +96,48 @@ object SportteryOfficialApiSource {
 
     private fun enrichOfficialKickoffs(fixtures: List<OfficialSfcFixture>): List<OfficialSfcFixture> {
         var requestError: String? = null
-        val schedule = try {
-            val body = get("https://webapi.sporttery.cn/gateway/jc/football/getMatchListV1.qry?clientCode=3001")
-            val root = JSONObject(body)
-            require(root.optString("errorCode").isBlank() || root.optString("errorCode") == "0" || root.optBoolean("success")) {
-                "官方竞彩足球赛程接口返回错误：${root.optString("errorMsg", "未知错误")}"
-            }
-            val value = root.optJSONObject("value") ?: error("官方竞彩足球赛程缺少value")
-            val groups = value.optJSONArray("matchInfoList") ?: error("官方竞彩足球赛程缺少matchInfoList")
-            buildList {
-                for (i in 0 until groups.length()) {
-                    val group = groups.optJSONObject(i) ?: continue
-                    val sub = group.optJSONArray("subMatchList") ?: continue
-                    for (j in 0 until sub.length()) {
-                        val item = sub.optJSONObject(j) ?: continue
-                        val home = item.optString("homeTeamAllName").trim()
-                        val away = item.optString("awayTeamAllName").trim()
-                        val date = item.optString("matchDate").trim()
-                        val time = item.optString("matchTime").trim()
-                        val kickoff = officialScheduleKickoff(date, time) ?: continue
-                        if (home.isNotBlank() && away.isNotBlank()) add(Triple(home, away, kickoff))
+        var selectedEndpoint = ""
+        val endpoints = listOf(
+            "https://webapi.sporttery.cn/gateway/uniform/football/getMatchListV1.qry?clientCode=3001",
+            "https://webapi.sporttery.cn/gateway/jc/football/getMatchListV1.qry?clientCode=3001"
+        )
+        val schedule = run {
+            var parsed: List<Triple<String, String, String>> = emptyList()
+            for (endpoint in endpoints) {
+                try {
+                    val root = JSONObject(get(endpoint))
+                    val errorCode = root.optString("errorCode").trim()
+                    require(errorCode.isBlank() || errorCode == "0" || root.optBoolean("success")) {
+                        "接口返回错误：${root.optString("errorMsg", errorCode.ifBlank { "未知错误" })}"
                     }
+                    val value = root.optJSONObject("value") ?: error("响应缺少value字段")
+                    val groups = value.optJSONArray("matchInfoList") ?: error("响应缺少matchInfoList字段")
+                    val candidate = buildList {
+                        for (i in 0 until groups.length()) {
+                            val group = groups.optJSONObject(i) ?: continue
+                            val sub = group.optJSONArray("subMatchList") ?: continue
+                            for (j in 0 until sub.length()) {
+                                val item = sub.optJSONObject(j) ?: continue
+                                val home = item.optString("homeTeamAllName").trim()
+                                val away = item.optString("awayTeamAllName").trim()
+                                val date = item.optString("matchDate").trim()
+                                val time = item.optString("matchTime").trim()
+                                val kickoff = officialScheduleKickoff(date, time) ?: continue
+                                if (home.isNotBlank() && away.isNotBlank()) add(Triple(home, away, kickoff))
+                            }
+                        }
+                    }
+                    if (candidate.isNotEmpty()) {
+                        parsed = candidate
+                        selectedEndpoint = endpoint.substringAfter("/gateway/").substringBefore("?")
+                        break
+                    }
+                    requestError = "接口响应成功，但matchInfoList中没有有效开赛时间"
+                } catch (error: Exception) {
+                    requestError = "${endpoint.substringAfter("/gateway/").substringBefore("?")}：${error.message ?: error.javaClass.simpleName}"
                 }
             }
-        } catch (error: Exception) {
-            requestError = error.message ?: error.javaClass.simpleName
-            emptyList()
+            parsed
         }
 
         fun canonical(name: String): String {
@@ -130,7 +146,7 @@ object SportteryOfficialApiSource {
                 .replace(Regex("[^\\p{L}\\p{N}]"), "")
         }
         if (schedule.isEmpty()) {
-            lastKickoffEnrichmentDiagnostic = "官方竞彩足球赛程接口失败或无有效赛程；原因：${requestError ?: "接口返回0场有效赛程"}"
+            lastKickoffEnrichmentDiagnostic = "官方赛程接口均未取得有效赛程；原因：${requestError ?: "接口返回0场有效赛程"}"
             return fixtures
         }
         var matchedCount = 0
@@ -155,7 +171,7 @@ object SportteryOfficialApiSource {
             }
         }
         lastKickoffEnrichmentDiagnostic = buildString {
-            append("官方竞彩足球赛程解析").append(schedule.size).append("场；")
+            append("官方赛程接口").append(selectedEndpoint).append("解析").append(schedule.size).append("场；")
             append("14场中有开赛时间").append(matchedCount).append("场")
             if (unresolved.isNotEmpty()) append("；未匹配：").append(unresolved.joinToString("、"))
         }
