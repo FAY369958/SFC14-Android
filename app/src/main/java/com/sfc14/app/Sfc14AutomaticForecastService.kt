@@ -130,10 +130,15 @@ object Sfc14AutomaticForecastService {
                 .getOrDefault(emptyList())
         }
         val snapshotFile = File(cacheDirectory, "forecast_snapshots.json")
+        // All model training for this issue is frozen before its earliest
+        // scheduled kickoff, preventing later matches in the same round from leaking.
+        val issueTrainingCutoff = issue.fixtures.mapNotNull { fixture ->
+            safeCutoff(fixture.matchDate)?.let { MatchTime.parseInstant(it) }
+        }.minOrNull()
         val calibrationFit by lazy {
-            ForecastSnapshotStore.resolveAndFit(snapshotFile, officialHistory)
+            ForecastSnapshotStore.resolveAndFit(snapshotFile, officialHistory, issueTrainingCutoff)
         }
-        val weightFit by lazy { ForecastSnapshotStore.fitWeights(snapshotFile) }
+        val weightFit by lazy { ForecastSnapshotStore.fitWeights(snapshotFile, issueTrainingCutoff) }
         val results = mutableListOf<AutomaticFixtureResult>()
         val forecastsByNumber = mutableMapOf<Int, Forecast>()
         fun marketOnly(f: OfficialSfcFixture): Forecast? {

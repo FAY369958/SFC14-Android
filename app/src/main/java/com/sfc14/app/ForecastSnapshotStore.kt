@@ -18,7 +18,11 @@ import java.time.format.DateTimeFormatter
 object ForecastSnapshotStore {
     private val chinaZone = ZoneId.of("Asia/Shanghai")
 
-    fun resolveAndFit(file: File, results: List<OfficialHistoricalMatch>): DrawCalibrationFit {
+    fun resolveAndFit(
+        file: File,
+        results: List<OfficialHistoricalMatch>,
+        trainingCutoff: Instant? = null
+    ): DrawCalibrationFit {
         val root = read(file)
         val actualByKey = results.mapNotNull { row ->
             val result = row.result ?: return@mapNotNull null
@@ -38,7 +42,9 @@ object ForecastSnapshotStore {
             val kickoff = parseInstant(item.optString("kickoff"))
             val captured = parseInstant(item.optString("capturedAt"))
             val compatibleModel = item.optString("modelVersion") == Sfc14EnsembleEngine.MODEL_VERSION
-            if (compatibleModel && actual != null && kickoff != null && captured != null && captured.isBefore(kickoff)) {
+            if (compatibleModel && actual != null && kickoff != null && captured != null &&
+                captured.isBefore(kickoff) && (trainingCutoff == null || kickoff.isBefore(trainingCutoff))
+            ) {
                 val h = item.optDouble("homeWin", Double.NaN)
                 val d = item.optDouble("draw", Double.NaN)
                 val a = item.optDouble("awayWin", Double.NaN)
@@ -52,7 +58,7 @@ object ForecastSnapshotStore {
     }
 
     /** Learns component weights only from already resolved, pre-kickoff snapshots. */
-    fun fitWeights(file: File): EnsembleWeightFit {
+    fun fitWeights(file: File, trainingCutoff: Instant? = null): EnsembleWeightFit {
         val root = read(file)
         val rows = mutableListOf<EnsembleTrainingRow>()
         for (i in 0 until root.length()) {
@@ -62,6 +68,7 @@ object ForecastSnapshotStore {
             val kickoff = parseInstant(item.optString("kickoff")) ?: continue
             val captured = parseInstant(item.optString("capturedAt")) ?: continue
             if (!captured.isBefore(kickoff)) continue
+            if (trainingCutoff != null && !kickoff.isBefore(trainingCutoff)) continue
             val objectValue = item.optJSONObject("components") ?: continue
             val components = linkedMapOf<String, Triple<Double, Double, Double>>()
             val keys = objectValue.keys()
