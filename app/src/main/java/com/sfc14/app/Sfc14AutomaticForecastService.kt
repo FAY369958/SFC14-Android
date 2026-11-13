@@ -289,11 +289,11 @@ object Sfc14AutomaticForecastService {
                 val matches = openLigaResolved?.matches.orEmpty() + csvHistory
                 val cutoff = safeCutoff(fixture.matchDate)
                 if (cutoff == null) {
-                    val fallback = marketOnly(fixture)
-                    if (fallback != null) forecastsByNumber[fixture.number] = fallback
+                    // A market-only pick still needs a trustworthy kickoff time:
+                    // otherwise we cannot prove the odds were observed pre-match.
+                    // Fail closed instead of emitting a potentially post-kickoff forecast.
                     results += AutomaticFixtureResult(
-                        fixture, fallback,
-                        if (fallback != null) "缺少可核验开赛时间，采用官方赔率去水基线" else "缺少可靠开赛时间，不能生成赛前历史预测"
+                        fixture, null, "缺少可核验的官方开赛时间，禁止生成赛前预测"
                     )
                     return@forEach
                 }
