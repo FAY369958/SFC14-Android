@@ -23,6 +23,11 @@ jobs:
           name: SFC14-datasource-audit
           path: build/datasource-audit/report.txt
           if-no-files-found: error
+      - name: Bundle uploaded historical match dataset
+        run: |
+          mkdir -p app/src/main/assets
+          unzip -p sfc14_datasources.zip sfc14_datasources/data/dataset/matches.jsonl > app/src/main/assets/sfc14_matches.jsonl
+          test -s app/src/main/assets/sfc14_matches.jsonl
       - name: Set up JDK 17
         uses: actions/setup-java@v4
         with:
