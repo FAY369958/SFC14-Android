@@ -11,6 +11,9 @@ import java.net.URL
  * Market odds are optional: unpublished odds remain null and are never fabricated.
  */
 object SportteryOfficialApiSource {
+    @Volatile var lastKickoffEnrichmentDiagnostic: String = "尚未查询官方开赛时间接口"
+        private set
+
     private const val BASE = "https://webapi.sporttery.cn/gateway/lottery/getFootBallMatchV1.qry"
     private const val PARAM = "90,0"
 
@@ -92,11 +95,12 @@ object SportteryOfficialApiSource {
     }
 
     private fun enrichOfficialKickoffs(fixtures: List<OfficialSfcFixture>): List<OfficialSfcFixture> {
-        val schedule = runCatching {
+        var requestError: String? = null
+        val schedule = try {
             val body = get("https://webapi.sporttery.cn/gateway/jc/football/getMatchListV1.qry?clientCode=3001")
             val root = JSONObject(body)
             require(root.optString("errorCode").isBlank() || root.optString("errorCode") == "0" || root.optBoolean("success")) {
-                "官方竞彩足球赛程接口返回错误"
+                "官方竞彩足球赛程接口返回错误：${root.optString("errorMsg", "未知错误")}"
             }
             val value = root.optJSONObject("value") ?: error("官方竞彩足球赛程缺少value")
             val groups = value.optJSONArray("matchInfoList") ?: error("官方竞彩足球赛程缺少matchInfoList")
@@ -115,24 +119,47 @@ object SportteryOfficialApiSource {
                     }
                 }
             }
-        }.getOrElse { emptyList() }
+        } catch (error: Exception) {
+            requestError = error.message ?: error.javaClass.simpleName
+            emptyList()
+        }
 
-        if (schedule.isEmpty()) return fixtures
         fun canonical(name: String): String {
             val provider = VerifiedTeamAliases.providerName(name, VerifiedTeamAliases.bundled)
             return provider.trim().lowercase()
                 .replace(Regex("[^\\p{L}\\p{N}]"), "")
         }
-        return fixtures.map { fixture ->
-            if (fixture.matchDate.length >= 16) return@map fixture
+        if (schedule.isEmpty()) {
+            lastKickoffEnrichmentDiagnostic = "官方竞彩足球赛程接口失败或无有效赛程；原因：${requestError ?: "接口返回0场有效赛程"}"
+            return fixtures
+        }
+        var matchedCount = 0
+        val unresolved = mutableListOf<String>()
+        val enriched = fixtures.map { fixture ->
+            if (fixture.matchDate.length >= 16) {
+                matchedCount++
+                return@map fixture
+            }
             val home = canonical(fixture.homeTeam)
             val away = canonical(fixture.awayTeam)
             val matches = schedule.filter { (scheduledHome, scheduledAway, _) ->
                 canonical(scheduledHome) == home && canonical(scheduledAway) == away
             }
             val kickoff = matches.map { it.third }.distinct().singleOrNull()
-            if (kickoff == null) fixture else fixture.copy(matchDate = kickoff)
+            if (kickoff == null) {
+                unresolved += "${fixture.number}场 ${fixture.homeTeam}-${fixture.awayTeam}"
+                fixture
+            } else {
+                matchedCount++
+                fixture.copy(matchDate = kickoff)
+            }
         }
+        lastKickoffEnrichmentDiagnostic = buildString {
+            append("官方竞彩足球赛程解析").append(schedule.size).append("场；")
+            append("14场中有开赛时间").append(matchedCount).append("场")
+            if (unresolved.isNotEmpty()) append("；未匹配：").append(unresolved.joinToString("、"))
+        }
+        return enriched
     }
 
     private fun officialScheduleKickoff(dateRaw: String, timeRaw: String): String? {
