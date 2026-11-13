@@ -210,7 +210,9 @@ object Sfc14AutomaticForecastService {
                             awayGoals = row.awayGoals
                         )
                     }.toList()
-                val historyMatches = (matches + officialLeagueRows).distinctBy { it.matchId }
+                val historyMatches = (matches + officialLeagueRows).distinctBy {
+                    "${it.dateTime}|${it.homeTeam.lowercase()}|${it.awayTeam.lowercase()}|${it.homeGoals}|${it.awayGoals}"
+                }
                 val homeHistory = OpenLigaDbSource.summarizeTeam(
                     historyMatches, homeName, cutoff, maxMatches = 10, minMatches = 5
                 )
