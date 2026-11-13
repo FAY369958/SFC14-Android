@@ -167,7 +167,7 @@ object Sfc14EnsembleEngine {
             if (h.isBlank() || a.isBlank()) continue
             val rh = ratings[h] ?: 1500.0
             val ra = ratings[a] ?: 1500.0
-            val expected = 1.0 / (1.0 + kotlin.math.pow(10.0, -((rh + 55.0 - ra) / 400.0)))
+            val expected = 1.0 / (1.0 + Math.pow(10.0, -((rh + 55.0 - ra) / 400.0)))
             val actual = when {
                 m.homeGoals!! > m.awayGoals!! -> 1.0
                 m.homeGoals == m.awayGoals -> 0.5
@@ -180,7 +180,7 @@ object Sfc14EnsembleEngine {
         }
         val rh = ratings[homeKey] ?: return null
         val ra = ratings[awayKey] ?: return null
-        return 1.0 / (1.0 + kotlin.math.pow(10.0, -((rh + 55.0 - ra) / 400.0)))
+        return 1.0 / (1.0 + Math.pow(10.0, -((rh + 55.0 - ra) / 400.0)))
     }
 
     /** Shin's insider-trading correction solved by bisection on z. */
