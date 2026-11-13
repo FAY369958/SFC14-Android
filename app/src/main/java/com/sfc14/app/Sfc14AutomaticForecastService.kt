@@ -293,7 +293,7 @@ object Sfc14AutomaticForecastService {
                     // otherwise we cannot prove the odds were observed pre-match.
                     // Fail closed instead of emitting a potentially post-kickoff forecast.
                     results += AutomaticFixtureResult(
-                        fixture, null, "缺少可核验的官方开赛时间，禁止生成赛前预测"
+                        fixture, null, "缺少可核验的官方开赛时间，禁止生成赛前预测；时间接口诊断：" + SportteryOfficialApiSource.lastKickoffEnrichmentDiagnostic
                     )
                     return@forEach
                 }
