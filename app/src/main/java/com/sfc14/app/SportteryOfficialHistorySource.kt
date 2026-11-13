@@ -77,6 +77,11 @@ object SportteryOfficialHistorySource {
                 val hg = parts?.groupValues?.get(1)?.toIntOrNull()
                 val ag = parts?.groupValues?.get(2)?.toIntOrNull()
                 val resultCode = item.optString("result").trim().takeIf { it in setOf("3", "1", "0") }
+                    ?: if (hg != null && ag != null) when {
+                        hg > ag -> "3"
+                        hg == ag -> "1"
+                        else -> "0"
+                    } else null
                 result += OfficialHistoricalMatch(
                     issue = issue,
                     matchNumber = no,
