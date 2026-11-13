@@ -144,8 +144,17 @@ object SportteryOfficialApiSource {
     private fun cache(directory: File, body: String, issue: String) {
         runCatching {
             directory.mkdirs()
-            File(directory, "official_api_${issue}.json").writeText(body, Charsets.UTF_8)
-            File(directory, "official_api_latest_issue.txt").writeText(issue, Charsets.UTF_8)
+            fun atomicWrite(file: File, value: String) {
+                val temporary = File(directory, file.name + ".tmp")
+                temporary.writeText(value, Charsets.UTF_8)
+                if (!temporary.renameTo(file)) {
+                    temporary.copyTo(file, overwrite = true)
+                    temporary.delete()
+                }
+            }
+            // Commit the issue pointer only after the complete response is safely cached.
+            atomicWrite(File(directory, "official_api_${issue}.json"), body)
+            atomicWrite(File(directory, "official_api_latest_issue.txt"), issue)
         }
     }
 }
