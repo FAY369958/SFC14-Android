@@ -33,6 +33,9 @@ data class OfficialSfcIssue(
 /** Free official announcement reader. All network calls must run off the UI thread. */
 object SportteryAnnouncementSource {
     private const val INDEX_URL = "https://www.sporttery.cn/ctzc/zcgg/"
+    // Zhejiang provincial sports-lottery site republishes the national Sporttery
+    // traditional-football notices. Use it only as a mirror of the official notice.
+    private const val MIRROR_INDEX_URL = "https://www.wztc.cn/zczq/"
     private val issuePattern = Regex("第\\s*(\\d{5})\\s*期")
     private val datePattern = Regex("(20\\d{2})[-年/](\\d{1,2})[-月/](\\d{1,2})日?(?:\\s*(\\d{1,2}:\\d{2}))?")
 
@@ -40,9 +43,16 @@ object SportteryAnnouncementSource {
     fun fetchLatestIssue(cacheDirectory: File? = null): OfficialSfcIssue {
         return try {
             fetchLatestIssueOnline(cacheDirectory)
-        } catch (error: Exception) {
-            val cached = cacheDirectory?.let { readCachedIssue(it) }
-            cached ?: throw error
+        } catch (officialError: Exception) {
+            try {
+                fetchLatestIssueFromMirror(cacheDirectory)
+            } catch (mirrorError: Exception) {
+                val cached = cacheDirectory?.let { readCachedIssue(it) }
+                cached ?: throw IllegalStateException(
+                    "官方公告与体彩省级转载备用源均失败。官方：${officialError.message}；备用：${mirrorError.message}",
+                    officialError
+                )
+            }
         }
     }
 
@@ -79,6 +89,64 @@ object SportteryAnnouncementSource {
             "已访问官方公告列表，但没有解析出完整14场：${lastError?.message ?: "未知原因"}"
         )
     }
+
+    /**
+     * Reads the national SFC14 notice mirrored by Wenzhou Sports Lottery.
+     * The mirror is discovered from its live notice index; no issue number or
+     * article ID is hardcoded. A response is accepted only after the same
+     * strict 14-fixture parser and issue checks used for the official site.
+     */
+    private fun fetchLatestIssueFromMirror(cacheDirectory: File?): OfficialSfcIssue {
+        val index = getMirrorHtml(MIRROR_INDEX_URL)
+        val doc = Jsoup.parse(index, MIRROR_INDEX_URL)
+        val candidates = doc.select("a[href]").mapNotNull { a ->
+            val title = a.text().trim()
+            val href = a.absUrl("href")
+            if (title.contains("关于下发足球彩票") &&
+                title.contains("奖期竞猜场次安排") && isMirrorUrl(href)
+            ) href else null
+        }.distinct().take(8)
+        require(candidates.isNotEmpty()) { "体彩省级转载列表没有找到最新足球彩票赛程通知" }
+
+        var lastError: Exception? = null
+        for (articleUrl in candidates) {
+            try {
+                val html = getMirrorHtml(articleUrl)
+                val text = Jsoup.parse(html).text()
+                val issue = Regex("胜负游戏\\s*[（(]\\s*14场").findAll(text)
+                    .mapNotNull { match ->
+                        Regex("第\\s*(\\d{5})\\s*期").find(text.substring(match.range.first))
+                            ?.groupValues?.get(1)
+                    }.firstOrNull()
+                    ?: Regex("第\\s*(\\d{5})\\s*期").find(text)?.groupValues?.get(1)
+                    ?: error("转载通知未包含有效的14场期号")
+                val parsed = parse(html, issue, articleUrl)
+                cacheIssue(cacheDirectory, issue, articleUrl, html)
+                return parsed
+            } catch (error: Exception) {
+                lastError = error
+            }
+        }
+        throw IllegalStateException(
+            "体彩省级转载页面未解析出完整14场：${lastError?.message ?: "未知原因"}"
+        )
+    }
+
+    private fun getMirrorHtml(address: String): String {
+        require(isMirrorUrl(address)) { "非授权体彩转载域名" }
+        return Sfc14Http.getText(
+            address = address,
+            accept = "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+            userAgent = "Mozilla/5.0 (Linux; Android 12) AppleWebKit/537.36 Chrome/120 Mobile Safari/537.36",
+            connectTimeoutMs = 15_000,
+            readTimeoutMs = 20_000
+        )
+    }
+
+    private fun isMirrorUrl(address: String): Boolean = try {
+        val url = URL(address)
+        url.protocol == "https" && (url.host == "wztc.cn" || url.host == "www.wztc.cn")
+    } catch (_: Exception) { false }
 
     private fun cacheIssue(directory: File?, issue: String, url: String, html: String) {
         if (directory == null) return
