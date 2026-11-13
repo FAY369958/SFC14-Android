@@ -101,22 +101,36 @@ object SportteryOfficialHistorySource {
     }
 
     private fun request(address: String): String {
-        val connection = (URL(address).openConnection() as HttpURLConnection).apply {
-            requestMethod = "GET"
-            connectTimeout = 12000
-            readTimeout = 20000
-            instanceFollowRedirects = true
-            setRequestProperty("User-Agent", "Mozilla/5.0 SFC14-Android")
-            setRequestProperty("Referer", "https://www.sporttery.cn/")
-            setRequestProperty("Accept", "application/json")
+        var lastError: Exception? = null
+        repeat(3) { attempt ->
+            val connection = (URL(address).openConnection() as HttpURLConnection).apply {
+                requestMethod = "GET"
+                connectTimeout = 12000
+                readTimeout = 20000
+                instanceFollowRedirects = true
+                setRequestProperty("User-Agent", "Mozilla/5.0 SFC14-Android")
+                setRequestProperty("Referer", "https://www.sporttery.cn/")
+                setRequestProperty("Accept", "application/json")
+            }
+            try {
+                val status = connection.responseCode
+                if (status in 200..299) {
+                    return connection.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
+                }
+                val error = IllegalStateException("中国体彩网历史接口HTTP $status")
+                if (status !in setOf(429, 500, 502, 503, 504) || attempt == 2) throw error
+                lastError = error
+                val retryAfter = connection.getHeaderField("Retry-After")?.toLongOrNull()?.coerceIn(0, 4) ?: 0L
+                Thread.sleep(maxOf(500L shl attempt, retryAfter * 1000L))
+            } catch (error: java.io.IOException) {
+                lastError = error
+                if (attempt == 2) throw error
+                Thread.sleep(500L shl attempt)
+            } finally {
+                connection.disconnect()
+            }
         }
-        try {
-            val status = connection.responseCode
-            require(status in 200..299) { "中国体彩网历史接口HTTP $status" }
-            return connection.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
-        } finally {
-            connection.disconnect()
-        }
+        throw java.io.IOException("中国体彩网历史接口连续请求失败", lastError)
     }
 
     private fun save(file: File, body: String) {
