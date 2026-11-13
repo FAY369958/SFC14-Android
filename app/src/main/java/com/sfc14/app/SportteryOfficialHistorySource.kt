@@ -36,7 +36,7 @@ object SportteryOfficialHistorySource {
                 it.isFile && it.length() > 0L &&
                     System.currentTimeMillis() - it.lastModified() < 30 * 60 * 1000L
             }
-            val body: String
+            var body: String
             if (freshCache != null) {
                 body = freshCache.readText(Charsets.UTF_8)
             } else {
@@ -51,7 +51,7 @@ object SportteryOfficialHistorySource {
                         break
                     } else {
                         throw IllegalStateException(
-                            "中国体彩网历史赛果第$page页获取失败，且无缓存", error
+                            "中国体彩网历史赛果第${page}页获取失败，且无缓存", error
                         )
                     }
                 }
