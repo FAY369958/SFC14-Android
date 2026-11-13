@@ -15,13 +15,16 @@ data class EnsembleWeightFit(
 
 /**
  * Learns non-negative model weights on earlier, frozen pre-kickoff forecasts.
- * The objective is multiclass log loss, not accuracy on the current issue.
+ * The objective combines multiclass log loss with a top-pick margin penalty.
+ * It only learns from earlier settled snapshots, never the issue being forecast.
  */
 object EnsembleWeightTrainer {
     private const val MIN_ROWS = 100
     private const val ITERATIONS = 1200
     private const val LEARNING_RATE = 0.035
     private const val SHRINKAGE = 0.03
+    private const val TOP_PICK_MARGIN = 0.025
+    private const val TOP_PICK_WEIGHT = 0.25
 
     fun fit(rows: List<EnsembleTrainingRow>): EnsembleWeightFit {
         if (rows.size < MIN_ROWS) return EnsembleWeightFit(emptyMap(), rows.size, false)
@@ -44,15 +47,25 @@ object EnsembleWeightTrainer {
                 if (available.isEmpty()) continue
                 val denominator = available.sumOf { weights[it] }
                 if (denominator <= 1e-12) continue
-                val numerator = available.sumOf { index ->
-                    weights[index] * row.components.getValue(names[index]).component(actualIndex)
+                val numerators = DoubleArray(3) { outcome ->
+                    available.sumOf { index ->
+                        weights[index] * row.components.getValue(names[index]).component(outcome)
+                    }
                 }
-                val actualProbability = (numerator / denominator).coerceIn(1e-8, 1.0)
+                val mixture = DoubleArray(3) { outcome -> numerators[outcome] / denominator }
+                val actualProbability = mixture[actualIndex].coerceIn(1e-8, 1.0)
+                val competitorIndex = (0..2).filter { it != actualIndex }.maxBy { mixture[it] }
+                val marginViolation = TOP_PICK_MARGIN + mixture[competitorIndex] - mixture[actualIndex]
                 for (index in available) {
-                    val modelProbability = row.components.getValue(names[index]).component(actualIndex)
-                    val derivative = (modelProbability * denominator - numerator) /
-                        (denominator * denominator)
-                    gradient[index] += -derivative / actualProbability
+                    val probabilities = row.components.getValue(names[index])
+                    val actualDerivative = (probabilities.component(actualIndex) * denominator -
+                        numerators[actualIndex]) / (denominator * denominator)
+                    gradient[index] += -actualDerivative / actualProbability
+                    if (marginViolation > 0.0) {
+                        val competitorDerivative = (probabilities.component(competitorIndex) * denominator -
+                            numerators[competitorIndex]) / (denominator * denominator)
+                        gradient[index] += TOP_PICK_WEIGHT * (competitorDerivative - actualDerivative)
+                    }
                 }
                 usable++
             }
