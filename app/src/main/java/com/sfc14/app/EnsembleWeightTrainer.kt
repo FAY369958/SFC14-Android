@@ -28,7 +28,9 @@ object EnsembleWeightTrainer {
 
     fun fit(rows: List<EnsembleTrainingRow>): EnsembleWeightFit {
         if (rows.size < MIN_ROWS) return EnsembleWeightFit(emptyMap(), rows.size, false)
-        val names = rows.flatMap { it.components.keys }.distinct().sorted()
+        val names = rows.flatMap { it.components.keys }.distinct()
+            .filter { name -> rows.count { it.components.containsKey(name) } >= MIN_ROWS / 2 }
+            .sorted()
         if (names.size < 2) return EnsembleWeightFit(emptyMap(), rows.size, false)
         val uniform = 1.0 / names.size
         var weights = DoubleArray(names.size) { uniform }
