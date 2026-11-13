@@ -216,18 +216,19 @@ object OpenLigaDbSource {
         minMatches: Int = 5
     ): TeamHistorySummary? {
         require(teamName.isNotBlank())
-        require(cutoffIso.matches(Regex("20\\d{2}-\\d{2}-\\d{2}T.*")))
+        val cutoffInstant = MatchTime.parseInstant(cutoffIso)
+            ?: throw IllegalArgumentException("开赛时间无法解析为统一时间")
         require(maxMatches >= minMatches && minMatches >= 1)
 
         val key = teamName.trim().lowercase()
         val history = matches.asSequence()
             .filter { it.finished && it.homeGoals != null && it.awayGoals != null }
-            .filter { !it.dateTime.isNullOrBlank() && it.dateTime < cutoffIso }
+            .filter { MatchTime.parseInstant(it.dateTime)?.isBefore(cutoffInstant) == true }
             .filter {
                 it.homeTeam.trim().lowercase() == key ||
                     it.awayTeam.trim().lowercase() == key
             }
-            .sortedByDescending { it.dateTime }
+            .sortedByDescending { MatchTime.parseInstant(it.dateTime) }
             .take(maxMatches)
             .toList()
 
