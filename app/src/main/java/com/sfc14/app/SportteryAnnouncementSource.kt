@@ -36,7 +36,7 @@ object SportteryAnnouncementSource {
     // Zhejiang provincial sports-lottery site republishes the national Sporttery
     // traditional-football notices. Use it only as a mirror of the official notice.
     private const val MIRROR_INDEX_URL = "https://www.wztc.cn/zczq/"
-    private val issuePattern = Regex("第\\s*(\\d{5})\\s*期")
+    private val issuePattern = Regex("(?:第\\s*)?(\\d{5})\\s*期")
     private val datePattern = Regex("(20\\d{2})[-年/](\\d{1,2})[-月/](\\d{1,2})日?(?:\\s*(\\d{1,2}:\\d{2}))?")
 
     /** Discovers the newest announcement from the official traditional-football notice index. */
@@ -148,7 +148,7 @@ object SportteryAnnouncementSource {
                 // Weekly notices contain multiple game types and issue numbers.
                 // Validate every issue against the strict 14-fixture parser rather
                 // than relying on one fragile heading phrase.
-                val issues = Regex("第\\s*(\\d{5})\\s*期")
+                val issues = Regex("(?:第\\s*)?(\\d{5})\\s*期")
                     .findAll(text)
                     .map { it.groupValues[1] }
                     .distinct()
