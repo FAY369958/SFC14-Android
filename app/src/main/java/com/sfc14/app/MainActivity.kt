@@ -107,16 +107,18 @@ class MainActivity : Activity() {
         Thread {
             try {
                 val issue = SportteryOfficialApiSource.fetchLatestIssue(File(cacheDir, "sfc14-data"))
-                val forecast = runCatching {
+                val analysis = runCatching {
                     Sfc14AutomaticForecastService.analyze(issue, File(cacheDir, "sfc14-data"))
-                }.getOrNull()
+                }
+                val forecast = analysis.getOrNull()
+                val analysisError = analysis.exceptionOrNull()?.message
                 runOnUiThread {
                     currentIssue = issue
                     currentForecast = forecast
                     renderIssue(issue)
                     status.text = if (issue.cached) "当前离线显示本地缓存的第" + issue.issue + "期赛程。" else "官方赛程获取成功：第" + issue.issue + "期，14场完整。"
                     if (forecast == null) {
-                        predictionStatus.text = "自动数据分析失败；请检查网络后重试。"
+                        predictionStatus.text = "自动数据分析失败：" + (analysisError ?: "未知原因") + "；请检查网络后重试。"
                     } else if (forecast.ready) {
                         predictionStatus.text = "自动预测完成：14场概率已计算，任选9已生成。"
                     } else {
