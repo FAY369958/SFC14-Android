@@ -233,8 +233,10 @@ object Sfc14AutomaticForecastService {
         val openLigaRows = mutableMapOf<String, List<OpenLigaMatch>>()
         val openLigaTeams = mutableMapOf<String, List<OpenLigaTeam>>()
         val officialHistoryResult by lazy {
-            onProgress?.invoke("正在下载中国体彩网历史赛果…")
-            runCatching { SportteryOfficialHistorySource.fetchHistoricalMatches(cacheDirectory, 500) }
+            onProgress?.invoke("正在下载最近一期中国体彩网历史赛果…")
+            // Load the newest 100 rounds first. Older pages can be added later;
+            // do not block the first fixture on five sequential network pages.
+            runCatching { SportteryOfficialHistorySource.fetchHistoricalMatches(cacheDirectory, 100) }
         }
         val officialHistory by lazy { officialHistoryResult.getOrDefault(emptyList()) }
         // Imported archive contributes final scores only, never archived odds.
@@ -295,9 +297,15 @@ object Sfc14AutomaticForecastService {
                 // Keep both free result feeds when available. The official
                 // Sporttery kickoff remains the sole prediction cutoff; provider
                 // local times must never replace it.
-                val openLigaResolved = loadOpenLigaHistory(
-                    wantedLeague, homeAlias, awayAlias, openLigaLeagues, openLigaRows, openLigaTeams
-                )
+                // OpenLigaDB contains club-league data, not national-team
+                // friendlies/qualifiers. Skip its network catalogue entirely for
+                // competitions outside the explicit supported league allow-list.
+                val isSupportedClubLeague = wantedLeague in competitionAliases.values
+                val openLigaResolved = if (isSupportedClubLeague) {
+                    loadOpenLigaHistory(
+                        wantedLeague, homeAlias, awayAlias, openLigaLeagues, openLigaRows, openLigaTeams
+                    )
+                } else null
                 val homeName = openLigaResolved?.homeName ?: homeAlias
                 val awayName = openLigaResolved?.awayName ?: awayAlias
                 fun alignKnownFixtureTeam(raw: String, alias: String, resolved: String): String =
