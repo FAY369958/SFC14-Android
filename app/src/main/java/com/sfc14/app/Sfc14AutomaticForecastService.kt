@@ -176,11 +176,19 @@ object Sfc14AutomaticForecastService {
                     awayHistory = awayHistory.copy(teamName = fixture.awayTeam),
                     leagueAverageGoals = leagueAverage.coerceIn(0.7, 2.2)
                 )
-                forecastsByNumber[fixture.number] = blendWithMarket(modelForecast, fixture)
+                forecastsByNumber[fixture.number] = Sfc14EnsembleEngine.combine(
+                    poisson = modelForecast,
+                    homeHistory = homeHistory,
+                    awayHistory = awayHistory,
+                    leagueAverage = leagueAverage.coerceIn(0.7, 2.2),
+                    historicalMatches = matches,
+                    cutoff = cutoff,
+                    marketOdds = Triple(fixture.homeOdds, fixture.drawOdds, fixture.awayOdds)
+                )
                 results += AutomaticFixtureResult(
                     fixture, forecastsByNumber[fixture.number],
-                    if (marketOnly(fixture) != null) "赛前历史泊松模型 + 官方赔率等权融合"
-                    else "赛前历史泊松模型"
+                    "泊松 + Dixon-Coles + 双变量泊松 + Skellam + 贝叶斯攻防 + Elo"
+                        + if (marketOnly(fixture) != null) " + Shin赔率去水" else ""
                 )
             } catch (error: Exception) {
                 results += AutomaticFixtureResult(
