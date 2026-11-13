@@ -87,15 +87,18 @@ object Sfc14EnsembleEngine {
                 kotlin.math.abs(p.first + p.second + p.third - 1.0) < 0.002
         }
         if (valid.isEmpty()) return base
-        val weighted = valid.mapNotNull { (name, p) ->
-            val weight = learnedWeights[name]?.takeIf { it.isFinite() && it > 0.0 } ?: 1.0
+        val weighted = valid.map { (name, p) ->
+            val learned = learnedWeights[name]
+            val weight = if (learned == null || !learned.isFinite() || learned < 0.0) 1.0 else learned
             Triple(p, weight, name)
         }
         val weightSum = weighted.sumOf { it.second }
-        if (weightSum <= 0.0) return base
-        val h = weighted.sumOf { it.first.first * it.second } / weightSum
-        val d = weighted.sumOf { it.first.second * it.second } / weightSum
-        val a = weighted.sumOf { it.first.third * it.second } / weightSum
+        val activeWeighted = if (weightSum > 0.0) weighted else
+            weighted.map { Triple(it.first, 1.0, it.third) }
+        val normalizedWeightSum = activeWeighted.sumOf { it.second }
+        val h = activeWeighted.sumOf { it.first.first * it.second } / normalizedWeightSum
+        val d = activeWeighted.sumOf { it.first.second * it.second } / normalizedWeightSum
+        val a = activeWeighted.sumOf { it.first.third * it.second } / normalizedWeightSum
         val total = h + d + a
         require(total.isFinite() && total > 0.0)
         return base.copy(homeWin = h / total, draw = d / total, awayWin = a / total)
