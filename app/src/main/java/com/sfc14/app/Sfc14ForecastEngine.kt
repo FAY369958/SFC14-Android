@@ -126,6 +126,51 @@ object Sfc14ForecastEngine {
         )
     }
 
+    /**
+     * Conservative cold-start path for teams with fewer than five verified
+     * pre-kickoff results. Available samples are shrunk toward the league mean;
+     * a team with no verified rows receives only the neutral league prior.
+     */
+    fun predictWithSparseHistory(
+        issue: String,
+        matchNumber: Int,
+        homeTeam: String,
+        awayTeam: String,
+        homeHistory: TeamHistorySummary?,
+        awayHistory: TeamHistorySummary?,
+        leagueAverageGoals: Double = 1.35,
+        homeAdvantage: Double = 1.08
+    ): Forecast {
+        require(leagueAverageGoals.isFinite() && leagueAverageGoals > 0.0)
+        fun strength(summary: TeamHistorySummary?): TeamStrength {
+            val count = summary?.matches?.coerceAtLeast(0) ?: 0
+            val priorMatches = 5.0
+            fun shrink(value: Double?): Double {
+                val observed = value?.takeIf { it.isFinite() && it >= 0.0 }
+                    ?: leagueAverageGoals
+                return (observed * count + leagueAverageGoals * priorMatches) /
+                    (count + priorMatches)
+            }
+            return TeamStrength(
+                attackPerMatch = shrink(summary?.goalsForPerMatch),
+                defenseConcededPerMatch = shrink(summary?.goalsAgainstPerMatch)
+            )
+        }
+        val home = strength(homeHistory).copy(homeAdvantage = homeAdvantage)
+        val away = strength(awayHistory)
+        return predict(
+            FixtureInput(
+                issue = issue,
+                matchNumber = matchNumber,
+                homeTeam = homeTeam,
+                awayTeam = awayTeam,
+                home = home,
+                away = away,
+                leagueAverageGoals = leagueAverageGoals
+            )
+        )
+    }
+
     fun predict(input: FixtureInput): Forecast {
         require(input.matchNumber in 1..14)
         require(input.homeTeam.isNotBlank() && input.awayTeam.isNotBlank())
