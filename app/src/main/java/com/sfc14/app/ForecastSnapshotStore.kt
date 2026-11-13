@@ -77,6 +77,53 @@ object ForecastSnapshotStore {
         return DrawProbabilityCalibrator.fit(rows)
     }
 
+    /**
+     * Scores only complete 14-match rounds whose exact forecasts were frozen
+     * before kickoff and whose official outcomes have since been published.
+     * Because each forecast used only earlier settled snapshots, this is a
+     * rolling out-of-sample evaluation, not a re-fit on the scored round.
+     */
+    fun evaluateFrozenRounds(file: File): Sfc14BacktestResult? {
+        val root = read(file)
+        val grouped = (0 until root.length()).mapNotNull { index ->
+            root.optJSONObject(index)?.let { it.optString("issue") to it }
+        }.filter { it.first.isNotBlank() }.groupBy({ it.first }, { it.second })
+        val rounds = mutableListOf<Pair<Sfc14Selection, Map<Int, String>>>()
+        for ((_, items) in grouped) {
+            val valid = items.mapNotNull { item ->
+                if (item.optString("modelVersion") != Sfc14EnsembleEngine.MODEL_VERSION) return@mapNotNull null
+                val actual = item.optString("actual").takeIf { it in setOf("3", "1", "0") }
+                    ?: return@mapNotNull null
+                val kickoff = parseInstant(item.optString("kickoff")) ?: return@mapNotNull null
+                val captured = parseInstant(item.optString("capturedAt")) ?: return@mapNotNull null
+                if (!captured.isBefore(kickoff)) return@mapNotNull null
+                val number = item.optInt("matchNumber", -1)
+                if (number !in 1..14) return@mapNotNull null
+                val home = item.optString("homeTeam").trim()
+                val away = item.optString("awayTeam").trim()
+                if (home.isBlank() || away.isBlank()) return@mapNotNull null
+                val h = item.optDouble("homeWin", Double.NaN)
+                val d = item.optDouble("draw", Double.NaN)
+                val a = item.optDouble("awayWin", Double.NaN)
+                if (!h.isFinite() || !d.isFinite() || !a.isFinite() ||
+                    kotlin.math.abs(h + d + a - 1.0) >= 0.002
+                ) return@mapNotNull null
+                Triple(
+                    PredictedFixture(number, home, away, Forecast(h, d, a, 0.0, 0.0)),
+                    actual,
+                    kickoff
+                )
+            }.distinctBy { it.first.matchNumber }
+            if (valid.map { it.first.matchNumber }.toSet() != (1..14).toSet()) continue
+            val predictions = valid.map { it.first }
+            val actual = valid.associate { it.first.matchNumber to it.second }
+            val selection = runCatching { Sfc14Selection.create(predictions) }.getOrNull() ?: continue
+            rounds += selection to actual
+        }
+        if (rounds.isEmpty()) return null
+        return Sfc14Backtester.evaluate(rounds)
+    }
+
     /** Learns component weights only from already resolved, pre-kickoff snapshots. */
     fun fitWeights(file: File, trainingCutoff: Instant? = null): EnsembleWeightFit {
         if (trainingCutoff == null) return EnsembleWeightFit(emptyMap(), 0, false)
@@ -135,6 +182,8 @@ object ForecastSnapshotStore {
             put("issue", issue)
             put("modelVersion", Sfc14EnsembleEngine.MODEL_VERSION)
             put("matchNumber", matchNumber)
+            put("homeTeam", fixture.homeTeam)
+            put("awayTeam", fixture.awayTeam)
             put("kickoff", kickoff.toString())
             put("capturedAt", captured.toString())
             put("homeWin", forecast.homeWin)

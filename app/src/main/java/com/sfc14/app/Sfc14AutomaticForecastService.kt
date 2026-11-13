@@ -369,11 +369,12 @@ object Sfc14AutomaticForecastService {
                 val rawEnsembleForecast = Sfc14EnsembleEngine.combineComponents(
                     modelForecast, components, activeWeightFit.weights
                 )
+                val finalForecast = rawEnsembleForecast.calibrated(activeCalibrationFit)
                 ForecastSnapshotStore.save(
-                    snapshotFile, issue.issue, fixture, rawEnsembleForecast,
+                    snapshotFile, issue.issue, fixture, finalForecast,
                     components, kickoffOverride = cutoff
                 )
-                forecastsByNumber[fixture.number] = rawEnsembleForecast.calibrated(activeCalibrationFit)
+                forecastsByNumber[fixture.number] = finalForecast
                 val modelNames = components.keys.mapNotNull { name ->
                     when (name) {
                         "poisson" -> "泊松"
