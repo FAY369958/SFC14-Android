@@ -100,10 +100,13 @@ object SportteryAnnouncementSource {
         val index = getMirrorHtml(MIRROR_INDEX_URL)
         val doc = Jsoup.parse(index, MIRROR_INDEX_URL)
         val candidates = doc.select("a[href]").mapNotNull { a ->
-            val title = a.text().trim()
+            // Some mobile mirrors put the visible headline in a parent node or
+            // title attribute instead of the anchor text. Inspect all three.
+            val title = listOf(a.text(), a.attr("title"), a.parent()?.text().orEmpty())
+                .joinToString(" ").replace(Regex("\\s+"), " ").trim()
             val href = a.absUrl("href")
-            if (title.contains("关于下发足球彩票") &&
-                title.contains("奖期竞猜场次安排") && isMirrorUrl(href)
+            if (title.contains("足球彩票") &&
+                title.contains("竞猜场次安排") && isMirrorUrl(href)
             ) href else null
         }.distinct().take(8)
         require(candidates.isNotEmpty()) { "体彩省级转载列表没有找到最新足球彩票赛程通知" }
@@ -169,7 +172,8 @@ object SportteryAnnouncementSource {
         val issue = metadata.getOrNull(0)?.trim().orEmpty()
         val url = metadata.getOrNull(1)?.trim().orEmpty()
         val htmlFile = File(directory, "latest_sfc_issue.html")
-        if (!issue.matches(Regex("\\d{5}")) || !isOfficialUrl(url) ||
+        if (!issue.matches(Regex("\\d{5}")) ||
+            !(isOfficialUrl(url) || isMirrorUrl(url)) ||
             !htmlFile.isFile || htmlFile.length() == 0L
         ) return@runCatching null
         parse(htmlFile.readText(Charsets.UTF_8), issue, url).copy(cached = true)
