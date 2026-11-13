@@ -390,9 +390,11 @@ object Sfc14AutomaticForecastService {
                 }
                 val modelDescription = historySourceLabel + "；" +
                     (if (activeWeightFit.applied) "历史冻结样本学习权重融合"
-                    else "初始等权融合（历史冻结预测样本不足100场）") +
+                    else "初始等权融合（权重训练至少需要100场冻结预测）") +
                     "；实际参与模型：" + modelNames.joinToString(" + ") +
-                    (if (activeCalibrationFit.applied) "；已启用历史平局概率校准" else "")
+                    "；权重训练样本：" + activeWeightFit.sampleCount +
+                    "；平局校准样本：" + activeCalibrationFit.sampleCount +
+                    (if (activeCalibrationFit.applied) "（已启用）" else "（样本不足，未启用）")
                 results += AutomaticFixtureResult(
                     fixture, forecastsByNumber[fixture.number], modelDescription
                 )
