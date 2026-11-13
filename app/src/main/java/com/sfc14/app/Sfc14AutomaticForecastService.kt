@@ -129,12 +129,11 @@ object Sfc14AutomaticForecastService {
             runCatching { SportteryOfficialHistorySource.fetchHistoricalMatches(cacheDirectory, 500) }
                 .getOrDefault(emptyList())
         }
+        val snapshotFile = File(cacheDirectory, "forecast_snapshots.json")
         val calibrationFit by lazy {
-            ForecastSnapshotStore.resolveAndFit(
-                File(cacheDirectory, "forecast_snapshots.json"),
-                officialHistory
-            )
+            ForecastSnapshotStore.resolveAndFit(snapshotFile, officialHistory)
         }
+        val weightFit by lazy { ForecastSnapshotStore.fitWeights(snapshotFile) }
         val results = mutableListOf<AutomaticFixtureResult>()
         val forecastsByNumber = mutableMapOf<Int, Forecast>()
         fun marketOnly(f: OfficialSfcFixture): Forecast? {
@@ -248,7 +247,11 @@ object Sfc14AutomaticForecastService {
                     awayHistory = awayHistory.copy(teamName = fixture.awayTeam),
                     leagueAverageGoals = leagueAverage.coerceIn(0.7, 2.2)
                 )
-                val rawEnsembleForecast = Sfc14EnsembleEngine.combine(
+                // Resolve older outcomes before fitting weights; the current issue's
+                // newly generated predictions are saved only after the fit is fixed.
+                val activeCalibrationFit = calibrationFit
+                val activeWeightFit = weightFit
+                val components = Sfc14EnsembleEngine.componentProbabilities(
                     poisson = modelForecast,
                     homeHistory = homeHistory,
                     awayHistory = awayHistory,
@@ -257,17 +260,19 @@ object Sfc14AutomaticForecastService {
                     cutoff = cutoff,
                     marketOdds = Triple(fixture.homeOdds, fixture.drawOdds, fixture.awayOdds)
                 )
-                ForecastSnapshotStore.save(
-                    File(cacheDirectory, "forecast_snapshots.json"),
-                    issue.issue, fixture, rawEnsembleForecast
+                val rawEnsembleForecast = Sfc14EnsembleEngine.combineComponents(
+                    modelForecast, components, activeWeightFit.weights
                 )
-                forecastsByNumber[fixture.number] = rawEnsembleForecast.calibrated(calibrationFit)
+                ForecastSnapshotStore.save(
+                    snapshotFile, issue.issue, fixture, rawEnsembleForecast, components
+                )
+                forecastsByNumber[fixture.number] = rawEnsembleForecast.calibrated(activeCalibrationFit)
                 results += AutomaticFixtureResult(
                     fixture, forecastsByNumber[fixture.number],
-                    "多模型初始等权融合：泊松 + Dixon-Coles + 双变量泊松 + Skellam + 贝叶斯攻防 + Elo"
+                    if (activeWeightFit.applied) "历史冻结样本学习权重的多模型融合"
+                    else "初始等权多模型融合（历史冻结样本不足100场）"
                         + if (marketOnly(fixture) != null) " + Shin赔率去水" else ""
-                        + if (calibrationFit.applied) " + 历史冻结样本平局校准" else ""
-                        + "（权重尚待独立盲测优化）"
+                        + if (activeCalibrationFit.applied) " + 历史冻结样本平局校准" else ""
                 )
             } catch (error: Exception) {
                 results += AutomaticFixtureResult(
