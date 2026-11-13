@@ -255,9 +255,11 @@ object SportteryOfficialApiSource {
                 connectTimeout = 12000
                 readTimeout = 18000
                 instanceFollowRedirects = true
-                setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android 12) AppleWebKit/537.36 Chrome/120 Mobile Safari/537.36")
-                setRequestProperty("Referer", "https://www.sporttery.cn/")
-                setRequestProperty("Accept", "application/json,text/plain,*/*")
+                // Match the transport headers used by the user's original working
+                // SFC14 source (HttpUrlFetcher). Do not impersonate a desktop browser
+                // or add a Referer that the original client never sent.
+                setRequestProperty("User-Agent", "SFC14/0.9.0 (Android)")
+                setRequestProperty("Accept", "application/json, text/plain")
             }
             try {
                 val status = connection.responseCode
