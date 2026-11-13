@@ -56,7 +56,11 @@ object SportteryOfficialHistorySource {
                     }
                 }
             }
-            val pageRows = parsePage(body)
+            val pageRows = try {
+                parsePage(body)
+            } catch (error: Exception) {
+                if (output.isNotEmpty()) break else throw error
+            }
             if (pageRows.isEmpty()) break
             output += pageRows
             if (output.size >= maxPeriods * 14) break
