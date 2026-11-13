@@ -57,7 +57,8 @@ object Sfc14PredictionApi {
             .put("issue", result.issue)
             .put("ready", result.ready)
             .put("dataSource", result.dataSource)
-            .put("modelsRegistered", JSONArray(registeredModels))\n            .put("learningLayers", JSONArray(learningLayers))
+            .put("modelsRegistered", JSONArray(registeredModels))
+            .put("learningLayers", JSONArray(learningLayers))
         val matches = JSONArray()
         result.fixtures.sortedBy { it.fixture.number }.forEach { item ->
             val row = JSONObject()
