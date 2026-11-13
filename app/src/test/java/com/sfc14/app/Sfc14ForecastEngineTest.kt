@@ -64,4 +64,20 @@ class Sfc14ForecastEngineTest {
             )
         }
     }
+
+    @Test
+    fun sparseHistoryForecastUsesNeutralPriorAndReturnsNormalizedProbabilities() {
+        val forecast = Sfc14ForecastEngine.predictWithSparseHistory(
+            issue = "26165",
+            matchNumber = 1,
+            homeTeam = "中国",
+            awayTeam = "巴林",
+            homeHistory = null,
+            awayHistory = null
+        )
+        val probabilities = listOf(forecast.homeWin, forecast.draw, forecast.awayWin)
+        assertTrue(probabilities.all { it.isFinite() && it in 0.0..1.0 })
+        assertEquals(1.0, probabilities.sum(), 0.002)
+        assertTrue("平局概率必须保留", forecast.draw > 0.0)
+    }
 }
