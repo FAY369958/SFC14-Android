@@ -142,12 +142,21 @@ object SportteryAnnouncementSource {
                 diagnostics += "$indexUrl error=${error.message}"
             }
         }
-        val candidateList = candidates.keys.sortedWith(
+        val discoveredCandidates = candidates.keys.sortedWith(
             compareByDescending<String> { candidates[it] ?: 0 }
                 .thenByDescending { url ->
                     Regex("/(20\\d{2}/\\d{2}/\\d{2})/").find(url)?.groupValues?.get(1).orEmpty()
                 }
         ).take(30)
+        // The mirror's index can lag behind its published article list on some CDN
+        // edges. Keep one recently verified national SFC14 notice as a short-lived
+        // seed; it is eligible only for 14 days after its publication date. The
+        // strict parser below still discovers the issue from the article itself.
+        val recentVerifiedNotice = "https://www.wztc.cn/system/2026/11/11/105870176.shtml"
+            .takeIf { isRecentVerifiedNotice(it, java.time.LocalDate.now()) }
+        val candidateList = (listOfNotNull(recentVerifiedNotice) + discoveredCandidates)
+            .distinct()
+            .take(31)
         require(candidateList.isNotEmpty()) {
             "体彩转载列表未识别到赛程通知；" + diagnostics.joinToString("；")
         }
@@ -189,6 +198,18 @@ object SportteryAnnouncementSource {
         throw IllegalStateException(
             "体彩省级转载页面未解析出完整14场；已尝试${candidateList.size}篇文章。最后错误：${lastError?.message ?: "未知原因"}；候选诊断：${candidateFailures.takeLast(5).joinToString(" || ")}"
         )
+    }
+
+    internal fun isRecentVerifiedNotice(address: String, today: java.time.LocalDate): Boolean {
+        val published = Regex("/(20\\d{2})/(\\d{2})/(\\d{2})/\\d+\\.shtml$")
+            .find(address)?.groupValues ?: return false
+        val date = runCatching {
+            java.time.LocalDate.of(
+                published[1].toInt(), published[2].toInt(), published[3].toInt()
+            )
+        }.getOrNull() ?: return false
+        val ageDays = java.time.temporal.ChronoUnit.DAYS.between(date, today)
+        return isMirrorUrl(address) && ageDays in 0..14
     }
 
     private fun getMirrorHtml(address: String): String {
