@@ -369,7 +369,7 @@ object Sfc14AutomaticForecastService {
                 val finalForecast = rawEnsembleForecast.calibrated(activeCalibrationFit)
                 ForecastSnapshotStore.save(
                     snapshotFile, issue.issue, fixture, finalForecast,
-                    components, kickoffOverride = cutoff
+                    components, kickoffOverride = cutoff, rawForecast = rawEnsembleForecast
                 )
                 forecastsByNumber[fixture.number] = finalForecast
                 val modelNames = components.keys.mapNotNull { name ->

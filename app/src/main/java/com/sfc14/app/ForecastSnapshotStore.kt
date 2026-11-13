@@ -58,9 +58,9 @@ object ForecastSnapshotStore {
             // Use the probability vector actually frozen for that historical
             // issue. Rebuilding it with today's learned weights would fit the
             // calibrator on outcomes already used to train those same weights.
-            val home = item.optDouble("homeWin", Double.NaN)
-            val draw = item.optDouble("draw", Double.NaN)
-            val away = item.optDouble("awayWin", Double.NaN)
+            val home = item.optDouble("rawHomeWin", item.optDouble("homeWin", Double.NaN))
+            val draw = item.optDouble("rawDraw", item.optDouble("draw", Double.NaN))
+            val away = item.optDouble("rawAwayWin", item.optDouble("awayWin", Double.NaN))
             if (!home.isFinite() || !draw.isFinite() || !away.isFinite()) continue
             if (kotlin.math.abs(home + draw + away - 1.0) < 0.002) {
                 rows += DrawCalibrationRow(home, draw, away, actual)
@@ -158,7 +158,8 @@ object ForecastSnapshotStore {
         fixture: OfficialSfcFixture,
         forecast: Forecast,
         components: Sfc14ModelProbabilities = emptyMap(),
-        kickoffOverride: String? = null
+        kickoffOverride: String? = null,
+        rawForecast: Forecast? = null
     ) {
         val kickoff = parseInstant(kickoffOverride ?: fixture.matchDate) ?: return
         val captured = Instant.now()
@@ -181,6 +182,10 @@ object ForecastSnapshotStore {
             put("homeWin", forecast.homeWin)
             put("draw", forecast.draw)
             put("awayWin", forecast.awayWin)
+            val raw = rawForecast ?: forecast
+            put("rawHomeWin", raw.homeWin)
+            put("rawDraw", raw.draw)
+            put("rawAwayWin", raw.awayWin)
             put("components", JSONObject().apply {
                 components.forEach { (name, probabilities) ->
                     put(name, JSONObject().apply {
