@@ -33,8 +33,8 @@ object OpenMatchdayCsvSource {
 
     /**
      * Parses the public league index and returns only safe, supported folder
-     * names. Calendar-year competitions use the provider's 2026 code; the
-     * remaining 2026/27 competitions use 2627.
+     * names. Calendar-year competitions use the current year; other leagues
+     * use the football season spanning the current date.
      */
     fun parseCompetitionIndex(markdown: String): List<CompetitionFile> {
         val folderPattern = Regex("`([A-Z0-9]+_[A-Z0-9]+_[a-z0-9-]+)`")
@@ -49,7 +49,11 @@ object OpenMatchdayCsvSource {
                 ?.takeIf { columns.size >= 6 && it.isNotBlank() }
                 .orEmpty()
             val code = folder.substringBefore('_')
-            val season = if (isCalendarYearCode(code)) "2026" else "2627"
+            val today = java.time.LocalDate.now()
+            val seasonStart = if (isCalendarYearCode(code)) today.year
+                else if (today.monthValue >= 7) today.year else today.year - 1
+            val season = if (isCalendarYearCode(code)) seasonStart.toString()
+                else "${(seasonStart % 100).toString().padStart(2, '0')}${((seasonStart + 1) % 100).toString().padStart(2, '0')}"
             CompetitionFile(folder, season, leagueName, country)
         }.distinctBy { it.folder }.toList()
     }
