@@ -107,8 +107,16 @@ class MainActivity : Activity() {
         Thread {
             try {
                 val issue = SportteryOfficialApiSource.fetchLatestIssue(File(cacheDir, "sfc14-data"))
+                val dataDirectory = File(cacheDir, "sfc14-data").apply { mkdirs() }
+                runCatching {
+                    assets.open("sfc14_matches.jsonl").use { input ->
+                        File(dataDirectory, "bundled_matches.jsonl").outputStream().use { output ->
+                            input.copyTo(output)
+                        }
+                    }
+                }
                 val analysis = runCatching {
-                    Sfc14AutomaticForecastService.analyze(issue, File(cacheDir, "sfc14-data"))
+                    Sfc14AutomaticForecastService.analyze(issue, dataDirectory)
                 }
                 val forecast = analysis.getOrNull()
                 val analysisError = analysis.exceptionOrNull()?.message
