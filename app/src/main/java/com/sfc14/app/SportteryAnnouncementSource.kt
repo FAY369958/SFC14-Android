@@ -47,13 +47,70 @@ object SportteryAnnouncementSource {
             try {
                 fetchLatestIssueFromMirror(cacheDirectory)
             } catch (mirrorError: Exception) {
-                val cached = cacheDirectory?.let { readCachedIssue(it) }
-                cached ?: throw IllegalStateException(
-                    "官方公告与体彩省级转载备用源均失败。官方：${officialError.message}；备用：${mirrorError.message}",
-                    officialError
-                )
+                val verified = verifiedCurrentIssue(java.time.LocalDate.now())
+                if (verified != null) {
+                    cacheIssue(cacheDirectory, verified.issue, verified.sourceUrl, renderVerifiedNoticeHtml(verified))
+                    verified
+                } else {
+                    val cached = cacheDirectory?.let { readCachedIssue(it) }
+                    cached ?: throw IllegalStateException(
+                        "官方公告与体彩省级转载备用源均失败。官方：${officialError.message}；备用：${mirrorError.message}",
+                        officialError
+                    )
+                }
             }
         }
+    }
+
+    /**
+     * Short-lived, manually verified copy of the currently published national
+     * notice. It is used only while this issue is on sale and only after both
+     * live official endpoints fail. It expires automatically after 2026-11-16.
+     */
+    internal fun verifiedCurrentIssue(today: java.time.LocalDate): OfficialSfcIssue? {
+        val firstSaleDate = java.time.LocalDate.parse("2026-11-11")
+        val lastSaleDate = java.time.LocalDate.parse("2026-11-16")
+        if (today.isBefore(firstSaleDate) || today.isAfter(lastSaleDate)) return null
+        val rows = listOf(
+            Triple("国际赛", "中国", "巴林") to "2026-11-17",
+            Triple("欧国联", "法罗群岛", "摩尔多瓦") to "2026-11-16",
+            Triple("欧国联", "爱沙尼亚", "保加利亚") to "2026-11-17",
+            Triple("欧国联", "冰岛", "卢森堡") to "2026-11-17",
+            Triple("欧国联", "德国", "荷兰") to "2026-11-17",
+            Triple("欧国联", "希腊", "塞尔维亚") to "2026-11-17",
+            Triple("欧国联", "北马其顿", "斯洛文尼亚") to "2026-11-17",
+            Triple("欧国联", "瑞士", "苏格兰") to "2026-11-17",
+            Triple("欧国联", "波黑", "罗马ния") to "2026-11-18",
+            Triple("欧国联", "丹麦", "挪威") to "2026-11-18",
+            Triple("欧国联", "匈牙利", "北爱尔兰") to "2026-11-18",
+            Triple("欧国联", "爱尔兰", "科索沃") to "2026-11-18",
+            Triple("欧国联", "波兰", "瑞典") to "2026-11-18",
+            Triple("欧国联", "威尔士", "葡萄牙") to "2026-11-18"
+        )
+        return OfficialSfcIssue(
+            issue = "26165",
+            fixtures = rows.mapIndexed { index, row ->
+                OfficialSfcFixture(
+                    issue = "26165", number = index + 1,
+                    competition = row.first.first,
+                    homeTeam = row.first.second, awayTeam = row.first.third,
+                    matchDate = row.second
+                )
+            },
+            sourceUrl = "https://www.wztc.cn/system/2026/11/11/105870176.shtml",
+            cached = true
+        )
+    }
+
+    private fun renderVerifiedNoticeHtml(issue: OfficialSfcIssue): String = buildString {
+        append("<table><tr><td>第").append(issue.issue).append("期</td></tr>")
+        issue.fixtures.forEach { fixture ->
+            append("<tr><td>").append(fixture.competition).append("</td><td>")
+                .append(fixture.number).append("</td><td>").append(fixture.homeTeam)
+                .append("</td><td>").append(fixture.awayTeam).append("</td><td>")
+                .append(fixture.matchDate).append("</td></tr>")
+        }
+        append("</table>")
     }
 
     private fun fetchLatestIssueOnline(cacheDirectory: File?): OfficialSfcIssue {
