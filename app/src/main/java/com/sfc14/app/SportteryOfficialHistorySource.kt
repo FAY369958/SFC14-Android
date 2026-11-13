@@ -36,14 +36,25 @@ object SportteryOfficialHistorySource {
                 it.isFile && it.length() > 0L &&
                     System.currentTimeMillis() - it.lastModified() < 30 * 60 * 1000L
             }
-            val body = freshCache?.readText(Charsets.UTF_8) ?: try {
-                request("$BASE?gameNo=90&provinceId=0&pageSize=$pageSize&isVerify=1&pageNo=$page")
-                    .also { save(cache, it) }
-            } catch (error: Exception) {
-                cache.takeIf { it.isFile && it.length() > 0L }?.readText(Charsets.UTF_8)
-                    ?: if (output.isNotEmpty()) break else throw IllegalStateException(
-                        "中国体彩网历史赛果第$page页获取失败，且无缓存", error
-                    )
+            val body: String
+            if (freshCache != null) {
+                body = freshCache.readText(Charsets.UTF_8)
+            } else {
+                try {
+                    body = request("$BASE?gameNo=90&provinceId=0&pageSize=$pageSize&isVerify=1&pageNo=$page")
+                    save(cache, body)
+                } catch (error: Exception) {
+                    val stale = cache.takeIf { it.isFile && it.length() > 0L }
+                    if (stale != null) {
+                        body = stale.readText(Charsets.UTF_8)
+                    } else if (output.isNotEmpty()) {
+                        break
+                    } else {
+                        throw IllegalStateException(
+                            "中国体彩网历史赛果第$page页获取失败，且无缓存", error
+                        )
+                    }
+                }
             }
             val pageRows = parsePage(body)
             if (pageRows.isEmpty()) break
