@@ -96,7 +96,10 @@ object SportteryOfficialHistorySource {
             ?: return null
         val date = "${match.groupValues[1]}-${match.groupValues[2].padStart(2, '0')}-${match.groupValues[3].padStart(2, '0')}"
         val hour = match.groupValues[4]
-        return if (hour.isBlank()) "${date}T00:00:00" else
+        // Date-only history has no reliable kickoff time. Keep it date-only so
+        // MatchTime rejects it from same-day pre-match features instead of
+        // pretending it started at midnight.
+        return if (hour.isBlank()) date else
             "${date}T${hour.padStart(2, '0')}:${match.groupValues[5]}:${match.groupValues[6].ifBlank { "00" }}"
     }
 
