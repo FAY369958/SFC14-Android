@@ -98,8 +98,11 @@ object Sfc14EnsembleEngine {
         }
         if (valid.isEmpty()) return base
         val weighted = valid.map { (name, p) ->
-            val learned = learnedWeights[name]
-            val weight = if (learned == null || !learned.isFinite() || learned < 0.0) 1.0 else learned
+            val weight = if (learnedWeights.isEmpty()) {
+                1.0
+            } else {
+                learnedWeights[name]?.takeIf { it.isFinite() && it >= 0.0 } ?: 0.0
+            }
             Triple(p, weight, name)
         }
         val weightSum = weighted.sumOf { it.second }
