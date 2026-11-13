@@ -18,9 +18,9 @@ object OpenMatchdayCsvSource {
         "https://raw.githubusercontent.com/oladeeayo/open-matchday/master"
     private const val BASE_URL = "$RAW_BASE_URL/data"
     private const val INDEX_URL = "$RAW_BASE_URL/LEAGUE_INDEX.md"
-    private const val CONNECT_TIMEOUT_MS = 10_000
-    private const val READ_TIMEOUT_MS = 20_000
-    private const val MAX_ATTEMPTS = 3
+    private const val CONNECT_TIMEOUT_MS = 5_000
+    private const val READ_TIMEOUT_MS = 8_000
+    private const val MAX_ATTEMPTS = 2
 
     private val calendarYearCountries = setOf("BRA", "ARG", "MEX", "USA", "JPN", "CHN")
 
@@ -61,7 +61,15 @@ object OpenMatchdayCsvSource {
     /** Downloads and caches the public competition index for automatic discovery. */
     fun fetchCompetitionIndex(cacheDirectory: File): List<CompetitionFile> {
         val cacheFile = File(cacheDirectory, "open_matchday_league_index.md")
-        val markdown = try {
+        // The league index is static metadata, not live match information.
+        // Reuse a valid local copy for 24h instead of blocking every launch.
+        val cachedIndex = cacheFile.takeIf {
+            it.isFile && it.length() > 0L &&
+                System.currentTimeMillis() - it.lastModified() < 24 * 60 * 60 * 1000L
+        }
+        val markdown = if (cachedIndex != null) {
+            cachedIndex.readText(Charsets.UTF_8)
+        } else try {
             download(INDEX_URL).also { body ->
                 cacheDirectory.mkdirs()
                 val temporary = File(cacheDirectory, cacheFile.name + ".tmp")
@@ -75,7 +83,9 @@ object OpenMatchdayCsvSource {
             if (cacheFile.isFile && cacheFile.length() > 0L) {
                 cacheFile.readText(Charsets.UTF_8)
             } else {
-                throw IOException("免费赛事目录获取失败，且没有可用离线缓存", error)
+                // An unavailable optional league index must not block the
+                // official fixture's market/sparse-history prediction path.
+                return emptyList()
             }
         }
         return parseCompetitionIndex(markdown)
