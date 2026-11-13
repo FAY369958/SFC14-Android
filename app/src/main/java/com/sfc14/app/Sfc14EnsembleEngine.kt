@@ -131,9 +131,10 @@ object Sfc14EnsembleEngine {
         val ratings = mutableMapOf<String, Double>()
         val homeKey = homeTeam.trim().lowercase()
         val awayKey = awayTeam.trim().lowercase()
+        val cutoffInstant = MatchTime.parseInstant(cutoff) ?: return null
         val ordered = matches.asSequence()
             .filter { it.finished && it.homeGoals != null && it.awayGoals != null }
-            .filter { MatchTime.parseInstant(it.dateTime)?.isBefore(MatchTime.parseInstant(cutoff)) == true }
+            .filter { MatchTime.parseInstant(it.dateTime)?.isBefore(cutoffInstant) == true }
             .sortedBy { MatchTime.parseInstant(it.dateTime) }
         for (m in ordered) {
             val h = m.homeTeam.trim().lowercase()
