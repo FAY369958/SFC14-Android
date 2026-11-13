@@ -119,6 +119,7 @@ object ForecastSnapshotStore {
             })
             put("actual", JSONObject.NULL)
         })
+        while (root.length() > 20_000) root.remove(0)
         write(file, root)
     }
 
