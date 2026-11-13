@@ -326,10 +326,11 @@ object Sfc14AutomaticForecastService {
                 )
                 forecastsByNumber[fixture.number] = rawEnsembleForecast.calibrated(activeCalibrationFit)
                 val modelDescription = historySourceLabel + "；" +
-                    (if (activeWeightFit.applied) "历史冻结样本学习权重的多模型融合"
-                    else "初始等权多模型融合（历史冻结样本不足100场）") +
-                    (if (marketOnly(fixture) != null) " + 官方赔率概率（Shin/归一化去水）" else "") +
-                    (if (activeCalibrationFit.applied) " + 历史冻结样本平局校准" else "")
+                    (if (activeWeightFit.applied) "历史冻结样本学习权重融合"
+                    else "初始等权融合（历史冻结预测样本不足100场）") +
+                    "；模型：泊松 + Dixon-Coles + 双变量泊松 + 贝叶斯攻防 + 时间衰减Elo" +
+                    (if (marketOnly(fixture) != null) " + 官方胜平负赔率Shin去水" else "") +
+                    (if (activeCalibrationFit.applied) "；已启用历史平局概率校准" else "")
                 results += AutomaticFixtureResult(
                     fixture, forecastsByNumber[fixture.number], modelDescription
                 )
