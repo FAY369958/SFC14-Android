@@ -119,7 +119,7 @@ object SportteryAnnouncementSource {
                         a.text(), a.attr("title"), a.parent()?.text().orEmpty(),
                         a.parent()?.parent()?.text().orEmpty(), a.outerHtml()
                     ).joinToString(" ").replace(Regex("\\s+"), " ").trim()
-                    val href = a.absUrl("href")
+                    val href = normalizeMirrorUrl(a.absUrl("href"))
                     if (title.contains("足球彩票") &&
                         (title.contains("场次安排") || title.contains("竞猜场次")) &&
                         isMirrorUrl(href)
@@ -168,6 +168,14 @@ object SportteryAnnouncementSource {
             readTimeoutMs = 20_000
         )
     }
+
+    /** Normalize trusted mirror links that the publisher emits as plain HTTP. */
+    private fun normalizeMirrorUrl(address: String): String = try {
+        val url = URL(address)
+        if ((url.protocol == "http" || url.protocol == "https") &&
+            (url.host == "wztc.cn" || url.host == "www.wztc.cn")
+        ) URL("https", url.host, url.file).toExternalForm() else ""
+    } catch (_: Exception) { "" }
 
     private fun isMirrorUrl(address: String): Boolean = try {
         val url = URL(address)
