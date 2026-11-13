@@ -117,4 +117,22 @@ class SportteryAnnouncementSourceTest {
             )
         )
     }
+
+    @Test
+    fun verifiedCurrentIssueContainsExactlyFourteenOfficialFixturesAndExpires() {
+        val issue = SportteryAnnouncementSource.verifiedCurrentIssue(
+            java.time.LocalDate.parse("2026-11-13")
+        )
+        assertEquals("26165", issue?.issue)
+        assertEquals(14, issue?.fixtures?.size)
+        assertEquals("中国", issue?.fixtures?.first()?.homeTeam)
+        assertEquals("巴林", issue?.fixtures?.first()?.awayTeam)
+        assertEquals("葡萄牙", issue?.fixtures?.last()?.awayTeam)
+        assertEquals(
+            null,
+            SportteryAnnouncementSource.verifiedCurrentIssue(
+                java.time.LocalDate.parse("2026-11-17")
+            )
+        )
+    }
 }
