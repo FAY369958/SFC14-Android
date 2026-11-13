@@ -29,18 +29,18 @@ object Sfc14EnsembleEngine {
     ): Sfc14ModelProbabilities {
         val components = linkedMapOf<String, Triple<Double, Double, Double>>()
         components["poisson"] = Triple(poisson.homeWin, poisson.draw, poisson.awayWin)
-        val priorMatches = historicalMatches.filter { match ->
+        val eligibleLeagueMatches = historicalMatches.filter { match ->
             match.finished && match.homeGoals != null && match.awayGoals != null &&
                 MatchTime.isStrictlyBefore(match.dateTime, cutoff)
         }
         // Estimate low-score dependence and shared-goal covariance from
         // completed league matches strictly before this fixture.
-        val dixonColesRho = estimateDixonColesRho(priorMatches)
+        val dixonColesRho = estimateDixonColesRho(eligibleLeagueMatches)
         components["dixon_coles"] = scoreMatrix(
             poisson.expectedHomeGoals, poisson.expectedAwayGoals, 0.0, dixonColesRho
         )
         val shared = estimateSharedGoalComponent(
-            priorMatches, poisson.expectedHomeGoals, poisson.expectedAwayGoals
+            eligibleLeagueMatches, poisson.expectedHomeGoals, poisson.expectedAwayGoals
         )
         components["bivariate_poisson"] = scoreMatrix(
             poisson.expectedHomeGoals, poisson.expectedAwayGoals, shared, 0.0
