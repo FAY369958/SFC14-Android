@@ -30,6 +30,18 @@ class SportteryAnnouncementSourceTest {
     }
 
     @Test
+    fun parsesIssueMarkerInsideFirstFixtureRowWithoutDroppingMatchOne() {
+        val first = "<tr><td>第26165期</td><td>国际赛</td><td>1</td>" +
+            "<td>中国</td><td>巴林</td><td>2026-11-17</td></tr>"
+        val rest = (2..14).joinToString("") { row(it, "主队$it", "客队$it") }
+        val html = "<table>$first$rest</table>"
+        val issue = SportteryAnnouncementSource.parse(html, "26165")
+        assertEquals(14, issue.fixtures.size)
+        assertEquals("中国", issue.fixtures.first().homeTeam)
+        assertEquals("巴林", issue.fixtures.first().awayTeam)
+    }
+
+    @Test
     fun rejectsDuplicateFixtureNumberInsteadOfOverwriting() {
         val rows = (1..13).joinToString("") { row(it, "主队$it", "客队$it") } +
             row(13, "重复主队", "重复客队") +
