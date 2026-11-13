@@ -250,40 +250,14 @@ object SportteryOfficialApiSource {
         return if (m.groupValues[4].isBlank()) date else "${date}T${m.groupValues[4].padStart(2, '0')}:${m.groupValues[5]}:00"
     }
 
-    private fun get(address: String): String {
-        var lastError: Exception? = null
-        repeat(3) { attempt ->
-            val connection = (URL(address).openConnection() as HttpURLConnection).apply {
-                requestMethod = "GET"
-                connectTimeout = 12000
-                readTimeout = 18000
-                instanceFollowRedirects = true
-                // Match the transport headers used by the user's original working
-                // SFC14 source (HttpUrlFetcher). Do not impersonate a desktop browser
-                // or add a Referer that the original client never sent.
-                setRequestProperty("User-Agent", "SFC14/0.9.0 (Android)")
-                setRequestProperty("Accept", "application/json, text/plain")
-            }
-            try {
-                val status = connection.responseCode
-                if (status in 200..299) {
-                    return connection.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
-                }
-                val error = IllegalStateException("中国体彩网官方接口HTTP $status")
-                if (status !in setOf(429, 500, 502, 503, 504) || attempt == 2) throw error
-                lastError = error
-                val retryAfter = connection.getHeaderField("Retry-After")?.toLongOrNull()?.coerceIn(0, 4) ?: 0L
-                Thread.sleep(maxOf(500L shl attempt, retryAfter * 1000L))
-            } catch (error: java.io.IOException) {
-                lastError = error
-                if (attempt == 2) throw error
-                Thread.sleep(500L shl attempt)
-            } finally {
-                connection.disconnect()
-            }
-        }
-        throw java.io.IOException("中国体彩网官方接口连续请求失败", lastError)
-    }
+    private fun get(address: String): String =
+        Sfc14Http.getText(
+            address = address,
+            accept = "application/json, text/plain",
+            userAgent = "SFC14/0.9.0 (Android)",
+            connectTimeoutMs = 15_000,
+            readTimeoutMs = 20_000
+        )
 
     private fun readCachedIssue(directory: File): OfficialSfcIssue? = runCatching {
         val issue = File(directory, "official_api_latest_issue.txt")
