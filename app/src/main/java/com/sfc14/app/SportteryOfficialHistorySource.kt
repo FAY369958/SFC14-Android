@@ -138,9 +138,9 @@ object SportteryOfficialHistorySource {
                 connectTimeout = 12000
                 readTimeout = 20000
                 instanceFollowRedirects = true
-                setRequestProperty("User-Agent", "Mozilla/5.0 SFC14-Android")
-                setRequestProperty("Referer", "https://www.sporttery.cn/")
-                setRequestProperty("Accept", "application/json")
+                // Match the original working SFC14 HttpUrlFetcher transport.
+                setRequestProperty("User-Agent", "SFC14/0.9.0 (Android)")
+                setRequestProperty("Accept", "application/json, text/plain")
             }
             try {
                 val status = connection.responseCode
