@@ -60,12 +60,12 @@ data class OpenLigaMatch(
  */
 object OpenLigaDbSource {
     private const val BASE = "https://api.openligadb.de"
-    private const val CONNECT_TIMEOUT_MS = 10_000
-    private const val READ_TIMEOUT_MS = 15_000
+    private const val CONNECT_TIMEOUT_MS = 5_000
+    private const val READ_TIMEOUT_MS = 8_000
     private const val LEAGUE_CACHE_MS = 6 * 60 * 60 * 1000L
     private const val TEAM_CACHE_MS = 24 * 60 * 60 * 1000L
     private const val MATCH_CACHE_MS = 6 * 60 * 60 * 1000L
-    private const val MAX_ATTEMPTS = 3
+    private const val MAX_ATTEMPTS = 2
 
     private data class CachedJson(val savedAtMs: Long, val body: String)
     private val responseCache = ConcurrentHashMap<String, CachedJson>()
