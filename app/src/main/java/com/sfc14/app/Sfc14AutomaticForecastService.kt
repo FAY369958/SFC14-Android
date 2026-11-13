@@ -91,8 +91,7 @@ object Sfc14AutomaticForecastService {
         homeAlias: String,
         awayAlias: String,
         available: List<OpenLigaLeague>,
-        cache: MutableMap<String, List<OpenLigaMatch>>,
-        cacheDirectory: File
+        cache: MutableMap<String, List<OpenLigaMatch>>
     ): OpenLigaHistory? = runCatching {
         val key = wantedLeague.trim().lowercase()
         val leagueCandidates = available.filter {
@@ -116,7 +115,10 @@ object Sfc14AutomaticForecastService {
 
     fun analyze(issue: OfficialSfcIssue, cacheDirectory: File): AutomaticSfc14Result {
         require(issue.fixtures.size == 14)
-        val competitions = OpenMatchdayCsvSource.fetchCompetitionIndex(cacheDirectory)
+        OpenLigaDbSource.configurePersistentCache(File(cacheDirectory, "openligadb"))
+        val competitions = runCatching {
+            OpenMatchdayCsvSource.fetchCompetitionIndex(cacheDirectory)
+        }.getOrDefault(emptyList())
         val csvCache = File(cacheDirectory, "competitions")
         val rowsByFolder = mutableMapOf<String, List<OpenLigaMatch>>()
         val openLigaLeagues by lazy { runCatching { OpenLigaDbSource.fetchAvailableLeagues() }.getOrDefault(emptyList()) }
@@ -131,7 +133,6 @@ object Sfc14AutomaticForecastService {
                 officialHistory
             )
         }
-        OpenLigaDbSource.configurePersistentCache(File(cacheDirectory, "openligadb"))
         val results = mutableListOf<AutomaticFixtureResult>()
         val forecastsByNumber = mutableMapOf<Int, Forecast>()
         fun marketOnly(f: OfficialSfcFixture): Forecast? {
@@ -142,15 +143,6 @@ object Sfc14AutomaticForecastService {
             if (!sum.isFinite() || sum <= 0.0) return null
             return Forecast(raw[0] / sum, raw[1] / sum, raw[2] / sum, 0.0, 0.0)
         }
-        fun blendWithMarket(model: Forecast, f: OfficialSfcFixture): Forecast {
-            val market = marketOnly(f) ?: return model
-            val h = 0.5 * model.homeWin + 0.5 * market.homeWin
-            val d = 0.5 * model.draw + 0.5 * market.draw
-            val a = 0.5 * model.awayWin + 0.5 * market.awayWin
-            val total = h + d + a
-            return model.copy(homeWin = h / total, draw = d / total, awayWin = a / total)
-        }
-
         issue.fixtures.sortedBy { it.number }.forEach { fixture ->
             try {
                 val wantedLeague = competitionAliases[fixture.competition.trim()]
@@ -175,7 +167,7 @@ object Sfc14AutomaticForecastService {
                 val openLigaResolved = if (csvMatches.isEmpty()) {
                     loadOpenLigaHistory(
                         wantedLeague, homeAlias, awayAlias, openLigaLeagues,
-                        openLigaRows, cacheDirectory
+                        openLigaRows
                     )
                 } else null
                 val matches = if (csvMatches.isNotEmpty()) csvMatches else openLigaResolved?.matches.orEmpty()
