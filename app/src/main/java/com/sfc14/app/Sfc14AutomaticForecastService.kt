@@ -396,6 +396,9 @@ object Sfc14AutomaticForecastService {
                     (if (activeWeightFit.applied) "历史冻结样本学习权重融合"
                     else "初始等权融合（权重训练至少需要100场冻结预测）") +
                     "；实际参与模型：" + modelNames.joinToString(" + ") +
+                    "；主队历史样本：" + homeHistory.matches + "场" +
+                    "；客队历史样本：" + awayHistory.matches + "场" +
+                    "；联赛历史样本：" + priorMatches.size + "场" +
                     "；权重训练样本：" + activeWeightFit.sampleCount +
                     "；平局校准样本：" + activeCalibrationFit.sampleCount +
                     (if (activeCalibrationFit.applied) "（已启用）" else "（样本不足，未启用）")
