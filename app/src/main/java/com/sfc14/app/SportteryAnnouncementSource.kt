@@ -248,19 +248,22 @@ object SportteryAnnouncementSource {
     }
 
     private fun parseRows(doc: org.jsoup.nodes.Document, issue: String): List<OfficialSfcFixture> {
-        val rows = doc.select("tr")
         val result = linkedMapOf<Int, OfficialSfcFixture>()
+        var currentIssue: String? = null
         var currentCompetition = ""
-        var inTargetIssue = false
-        for (row in rows) {
-            val cells = row.select("th,td").map { it.text().trim() }
-            if (cells.isEmpty()) continue
-            val rowIssue = cells.firstNotNullOfOrNull { cell ->
-                issuePattern.find(cell)?.groupValues?.get(1)
-            }
-            if (rowIssue != null) inTargetIssue = rowIssue == issue
-            if (!inTargetIssue) continue
 
+        // In the published weekly notice, an issue heading is often a <p>/<h*>/
+        // <div> immediately BEFORE its fixture table, not a row inside that table.
+        // Walk DOM elements in document order and switch issue context whenever
+        // a standalone element contains an issue marker. ownText() is deliberate:
+        // parent containers must not inherit markers from all their descendants.
+        for (element in doc.body().allElements) {
+            val marker = issuePattern.find(element.ownText())?.groupValues?.get(1)
+            if (marker != null) currentIssue = marker
+            if (element.tagName() != "tr" || currentIssue != issue) continue
+
+            val cells = element.select("th,td").map { it.text().trim() }
+            if (cells.isEmpty()) continue
             val numberIndex = cells.indexOfFirst { it.matches(Regex("^(1[0-4]|[1-9])$")) }
             if (numberIndex < 0 || numberIndex + 2 >= cells.size) {
                 cells.firstOrNull()?.takeIf { it.isNotBlank() }?.let { currentCompetition = it }
