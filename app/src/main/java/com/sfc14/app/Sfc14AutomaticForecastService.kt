@@ -325,11 +325,22 @@ object Sfc14AutomaticForecastService {
                     components, kickoffOverride = cutoff
                 )
                 forecastsByNumber[fixture.number] = rawEnsembleForecast.calibrated(activeCalibrationFit)
+                val modelNames = components.keys.mapNotNull { name ->
+                    when (name) {
+                        "poisson" -> "泊松"
+                        "dixon_coles" -> "Dixon-Coles"
+                        "bivariate_poisson" -> "双变量泊松"
+                        "bayesian_attack_defence" -> "贝叶斯攻防"
+                        "elo" -> "时间衰减Elo"
+                        "shin_market" -> "Shin赔率去水"
+                        "market_implied" -> "赔率归一化"
+                        else -> null
+                    }
+                }
                 val modelDescription = historySourceLabel + "；" +
                     (if (activeWeightFit.applied) "历史冻结样本学习权重融合"
                     else "初始等权融合（历史冻结预测样本不足100场）") +
-                    "；模型：泊松 + Dixon-Coles + 双变量泊松 + 贝叶斯攻防 + 时间衰减Elo" +
-                    (if (marketOnly(fixture) != null) " + 官方胜平负赔率Shin去水" else "") +
+                    "；实际参与模型：" + modelNames.joinToString(" + ") +
                     (if (activeCalibrationFit.applied) "；已启用历史平局概率校准" else "")
                 results += AutomaticFixtureResult(
                     fixture, forecastsByNumber[fixture.number], modelDescription
