@@ -286,22 +286,26 @@ object Sfc14AutomaticForecastService {
                 val awayAlias = VerifiedTeamAliases.providerName(
                     fixture.awayTeam, VerifiedTeamAliases.bundled
                 )
-                val csvMatches = if (candidates.size == 1) {
+                // CSV and OpenLigaDB are club-competition feeds. Do not query
+                // either provider for international friendlies, qualifiers or
+                // national teams (for example China vs Malaysia).
+                val isSupportedClubLeague = wantedLeague in competitionAliases.values
+                val csvMatches = if (isSupportedClubLeague && candidates.size == 1) {
                     val competition = candidates.single()
+                    onProgress?.invoke("第${fixture.number}场：读取${fixture.competition}历史赛果…")
                     rowsByFolder.getOrPut(competition.folder) {
                         OpenMatchdayCsvSource.fetchHistoricalResults(
-                            csvCache, competition.folder, competition.seasonCode, seasonsBack = 3
+                            csvCache, competition.folder, competition.seasonCode, seasonsBack = 2
                         )
+                    }.also {
+                        onProgress?.invoke("第${fixture.number}场：赛事历史数据读取完成…")
                     }
                 } else emptyList()
                 // Keep both free result feeds when available. The official
                 // Sporttery kickoff remains the sole prediction cutoff; provider
                 // local times must never replace it.
-                // OpenLigaDB contains club-league data, not national-team
-                // friendlies/qualifiers. Skip its network catalogue entirely for
-                // competitions outside the explicit supported league allow-list.
-                val isSupportedClubLeague = wantedLeague in competitionAliases.values
                 val openLigaResolved = if (isSupportedClubLeague) {
+                    onProgress?.invoke("第${fixture.number}场：匹配球队并读取联赛历史…")
                     loadOpenLigaHistory(
                         wantedLeague, homeAlias, awayAlias, openLigaLeagues, openLigaRows, openLigaTeams
                     )
