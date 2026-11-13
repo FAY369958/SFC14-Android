@@ -15,6 +15,23 @@ object SportteryOfficialApiSource {
     private const val PARAM = "90,0"
 
     fun fetchLatestIssue(cacheDirectory: File? = null): OfficialSfcIssue {
+        return try {
+            fetchOnline(cacheDirectory)
+        } catch (onlineError: Exception) {
+            val cached = cacheDirectory?.let { readCachedIssue(it) }
+            if (cached != null) return cached
+            try {
+                SportteryAnnouncementSource.fetchLatestIssue(cacheDirectory)
+            } catch (fallbackError: Exception) {
+                throw IllegalStateException(
+                    "官方API联网失败，且无可用缓存/公告备用数据。API：${onlineError.message}；公告：${fallbackError.message}",
+                    onlineError
+                )
+            }
+        }
+    }
+
+    private fun fetchOnline(cacheDirectory: File?): OfficialSfcIssue {
         val periods = get("$BASE?param=$PARAM&sellStatus=0&termLimits=10")
         val root = JSONObject(periods)
         require(root.optString("errorCode") == "0" || root.optBoolean("success")) {
@@ -95,6 +112,15 @@ object SportteryOfficialApiSource {
             connection.disconnect()
         }
     }
+
+    private fun readCachedIssue(directory: File): OfficialSfcIssue? = runCatching {
+        val issue = File(directory, "official_api_latest_issue.txt")
+            .takeIf { it.isFile }?.readText(Charsets.UTF_8)?.trim().orEmpty()
+        require(issue.matches(Regex("\\d{5}")))
+        val bodyFile = File(directory, "official_api_${issue}.json")
+        require(bodyFile.isFile && bodyFile.length() > 0L)
+        parseIssue(bodyFile.readText(Charsets.UTF_8), issue).copy(cached = true)
+    }.getOrNull()
 
     private fun cache(directory: File, body: String, issue: String) {
         runCatching {
