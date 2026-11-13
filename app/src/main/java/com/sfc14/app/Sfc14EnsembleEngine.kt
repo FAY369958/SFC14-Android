@@ -58,7 +58,12 @@ object Sfc14EnsembleEngine {
             val nonDraw = 1.0 - draw
             components["elo"] = Triple(nonDraw * elo, draw, nonDraw * (1.0 - elo))
         }
-        shinProbabilities(marketOdds)?.let { components["shin_market"] = it }
+        val shinMarket = shinProbabilities(marketOdds)
+        if (shinMarket != null) {
+            components["shin_market"] = shinMarket
+        } else {
+            marketProbabilities(marketOdds)?.let { components["market_implied"] = it }
+        }
         return components
     }
 

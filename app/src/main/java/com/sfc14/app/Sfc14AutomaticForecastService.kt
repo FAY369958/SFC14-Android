@@ -294,7 +294,7 @@ object Sfc14AutomaticForecastService {
                 val modelDescription = historySourceLabel + "；" +
                     (if (activeWeightFit.applied) "历史冻结样本学习权重的多模型融合"
                     else "初始等权多模型融合（历史冻结样本不足100场）") +
-                    (if (marketOnly(fixture) != null) " + Shin赔率去水" else "") +
+                    (if (marketOnly(fixture) != null) " + 官方赔率概率（Shin/归一化去水）" else "") +
                     (if (activeCalibrationFit.applied) " + 历史冻结样本平局校准" else "")
                 results += AutomaticFixtureResult(
                     fixture, forecastsByNumber[fixture.number], modelDescription
