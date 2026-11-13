@@ -43,8 +43,7 @@ object ForecastSnapshotStore {
     /** Calibrate the current ensemble probabilities using only older frozen snapshots. */
     fun fitDrawCalibration(
         file: File,
-        trainingCutoff: Instant?,
-        learnedWeights: Map<String, Double>
+        trainingCutoff: Instant?
     ): DrawCalibrationFit {
         if (trainingCutoff == null) return DrawProbabilityCalibrator.fit(emptyList())
         val root = read(file)
@@ -55,24 +54,17 @@ object ForecastSnapshotStore {
             val actual = item.optString("actual").takeIf { it in setOf("3", "1", "0") } ?: continue
             val kickoff = parseInstant(item.optString("kickoff")) ?: continue
             val captured = parseInstant(item.optString("capturedAt")) ?: continue
-            if (!captured.isBefore(kickoff)) continue
-            if (trainingCutoff != null && !kickoff.isBefore(trainingCutoff)) continue
+            if (!captured.isBefore(kickoff) || !kickoff.isBefore(trainingCutoff)) continue
+            // Use the probability vector actually frozen for that historical
+            // issue. Rebuilding it with today's learned weights would fit the
+            // calibrator on outcomes already used to train those same weights.
             val home = item.optDouble("homeWin", Double.NaN)
             val draw = item.optDouble("draw", Double.NaN)
             val away = item.optDouble("awayWin", Double.NaN)
             if (!home.isFinite() || !draw.isFinite() || !away.isFinite()) continue
-            val components = parseComponents(item.optJSONObject("components"))
-            val calibratedBase = if (components.isNotEmpty()) {
-                Sfc14EnsembleEngine.combineComponents(
-                    Forecast(home, draw, away, 0.0, 0.0), components, learnedWeights
-                )
-            } else Forecast(home, draw, away, 0.0, 0.0)
-            if (kotlin.math.abs(
-                    calibratedBase.homeWin + calibratedBase.draw + calibratedBase.awayWin - 1.0
-                ) < 0.002
-            ) rows += DrawCalibrationRow(
-                calibratedBase.homeWin, calibratedBase.draw, calibratedBase.awayWin, actual
-            )
+            if (kotlin.math.abs(home + draw + away - 1.0) < 0.002) {
+                rows += DrawCalibrationRow(home, draw, away, actual)
+            }
         }
         return DrawProbabilityCalibrator.fit(rows)
     }

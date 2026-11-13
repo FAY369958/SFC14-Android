@@ -203,10 +203,7 @@ object Sfc14AutomaticForecastService {
         }
         val calibrationFit by lazy {
             snapshotsResolved
-            val learned = weightFit
-            ForecastSnapshotStore.fitDrawCalibration(
-                snapshotFile, issueTrainingCutoff, learned.weights
-            )
+            ForecastSnapshotStore.fitDrawCalibration(snapshotFile, issueTrainingCutoff)
         }
         val results = mutableListOf<AutomaticFixtureResult>()
         val forecastsByNumber = mutableMapOf<Int, Forecast>()
