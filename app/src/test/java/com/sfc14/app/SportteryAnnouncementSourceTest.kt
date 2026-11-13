@@ -18,6 +18,18 @@ class SportteryAnnouncementSourceTest {
     }
 
     @Test
+    fun parsesIssueHeadingOutsideFixtureTableAndKeepsTwoIssuesSeparate() {
+        val oldRows = (1..14).joinToString("") { row(it, "旧主队$it", "旧客队$it") }
+        val newRows = (1..14).joinToString("") { row(it, "新主队$it", "新客队$it") }
+        val html = "<h2>第26164期竞猜场次</h2><table>$oldRows</table>" +
+            "<h2>第26165期竞猜场次</h2><table>$newRows</table>"
+        val issue = SportteryAnnouncementSource.parse(html, "26165")
+        assertEquals(14, issue.fixtures.size)
+        assertEquals("新主队1", issue.fixtures.first().homeTeam)
+        assertEquals("新客队14", issue.fixtures.last().awayTeam)
+    }
+
+    @Test
     fun rejectsDuplicateFixtureNumberInsteadOfOverwriting() {
         val rows = (1..13).joinToString("") { row(it, "主队$it", "客队$it") } +
             row(13, "重复主队", "重复客队") +
