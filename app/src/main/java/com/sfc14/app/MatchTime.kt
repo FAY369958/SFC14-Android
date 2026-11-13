@@ -15,8 +15,8 @@ object MatchTime {
      * Conservative temporal gate for mixed-provider football feeds.
      * Explicit offsets are compared as instants. Naive provider times are
      * treated as local-to-source and are only admitted when their calendar
-     * date is strictly earlier than the fixture date; same-day rows are
-     * excluded rather than guessed across time zones.
+     * date is at least one full day earlier than the fixture date. This
+     * conservative margin avoids guessing across time zones.
      */
     fun isStrictlyBefore(value: String?, cutoff: String?): Boolean {
         val raw = value?.trim().orEmpty()

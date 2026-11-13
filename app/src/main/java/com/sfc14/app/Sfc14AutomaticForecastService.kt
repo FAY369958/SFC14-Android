@@ -283,8 +283,6 @@ object Sfc14AutomaticForecastService {
                     return@forEach
                 }
 
-                val cutoffInstant = MatchTime.parseInstant(cutoff)
-                    ?: error("开赛时间无法统一解析")
                 val priorMatches = historyMatches.filter {
                     it.finished && it.homeGoals != null && it.awayGoals != null &&
                         MatchTime.isStrictlyBefore(it.dateTime, cutoff)
