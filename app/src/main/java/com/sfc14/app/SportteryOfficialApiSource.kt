@@ -92,8 +92,11 @@ object SportteryOfficialApiSource {
     }
 
     private fun normalizeDate(raw: String): String {
-        val s = raw.trim().replace('/', '-')
-        val m = Regex("(20\\d{2})-(\\d{1,2})-(\\d{1,2})(?:[ T](\\d{1,2}):(\\d{2}))?").find(s)
+        val s = raw.trim().replace('/', '-').replace(' ', 'T')
+        if (s.endsWith("Z", true) || Regex("[+-]\\d{2}:?\\d{2}$").containsMatchIn(s)) {
+            return runCatching { java.time.OffsetDateTime.parse(s).toString() }.getOrDefault(s)
+        }
+        val m = Regex("(20\\d{2})-(\\d{1,2})-(\\d{1,2})(?:T(\\d{1,2}):(\\d{2}))?").find(s)
             ?: return s
         val date = "${m.groupValues[1]}-${m.groupValues[2].padStart(2, '0')}-${m.groupValues[3].padStart(2, '0')}"
         return if (m.groupValues[4].isBlank()) date else "${date}T${m.groupValues[4].padStart(2, '0')}:${m.groupValues[5]}:00"

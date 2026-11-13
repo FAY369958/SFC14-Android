@@ -71,8 +71,11 @@ object Sfc14AutomaticForecastService {
     )
 
     private fun safeCutoff(raw: String): String? {
-        val value = raw.trim().replace('/', '-')
-        val match = Regex("(20\\d{2}-\\d{1,2}-\\d{1,2})(?:[ T](\\d{1,2}):(\\d{2})(?::(\\d{2}))?)?").find(value)
+        val value = raw.trim().replace('/', '-').replace(' ', 'T')
+        if (value.endsWith("Z", true) ||
+            Regex("[+-]\\d{2}:?\\d{2}$").containsMatchIn(value)
+        ) return value.takeIf { MatchTime.parseInstant(it) != null }
+        val match = Regex("(20\\d{2}-\\d{1,2}-\\d{1,2})(?:T(\\d{1,2}):(\\d{2})(?::(\\d{2}))?)?").find(value)
             ?: return null
         val dateParts = match.groupValues[1].split('-')
         val date = "${dateParts[0]}-${dateParts[1].padStart(2, '0')}-${dateParts[2].padStart(2, '0')}"

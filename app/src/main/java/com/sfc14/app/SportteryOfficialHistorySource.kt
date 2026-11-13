@@ -114,9 +114,12 @@ object SportteryOfficialHistorySource {
     }
 
     private fun normalizeDate(raw: String): String? {
-        val s = raw.trim().replace('/', '-')
+        val s = raw.trim().replace('/', '-').replace(' ', 'T')
         if (s.isBlank() || s == "null") return null
-        val match = Regex("(20\\d{2})-(\\d{1,2})-(\\d{1,2})(?:[ T](\\d{1,2}):(\\d{2})(?::(\\d{2}))?)?").find(s)
+        if (s.endsWith("Z", true) || Regex("[+-]\\d{2}:?\\d{2}$").containsMatchIn(s)) {
+            return runCatching { java.time.OffsetDateTime.parse(s).toString() }.getOrNull()
+        }
+        val match = Regex("(20\\d{2})-(\\d{1,2})-(\\d{1,2})(?:T(\\d{1,2}):(\\d{2})(?::(\\d{2}))?)?").find(s)
             ?: return null
         val date = "${match.groupValues[1]}-${match.groupValues[2].padStart(2, '0')}-${match.groupValues[3].padStart(2, '0')}"
         val hour = match.groupValues[4]
