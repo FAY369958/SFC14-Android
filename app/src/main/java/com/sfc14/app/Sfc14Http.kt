@@ -2,6 +2,9 @@ package com.sfc14.app
 
 import java.io.IOException
 import java.net.HttpURLConnection
+import java.net.InetSocketAddress
+import java.net.Proxy
+import java.net.URI
 import java.net.SocketTimeoutException
 import java.net.URL
 import javax.net.ssl.SSLException
@@ -22,7 +25,8 @@ internal object Sfc14Http {
         var lastError: Exception? = null
         repeat(3) { attempt ->
             val connection = try {
-                (URL(address).openConnection() as HttpURLConnection).apply {
+                val proxy = environmentProxy()
+                ((if (proxy != null) URL(address).openConnection(proxy) else URL(address).openConnection()) as HttpURLConnection).apply {
                     requestMethod = "GET"
                     connectTimeout = connectTimeoutMs
                     readTimeout = readTimeoutMs
@@ -92,6 +96,19 @@ internal object Sfc14Http {
             }
         }
         throw IOException("连续3次请求失败（${URL(address).host}）：${lastError?.let(::describe) ?: "未知错误"}", lastError)
+    }
+
+    /** Honor egress proxy variables in CI; Android normally uses ProxySelector. */
+    private fun environmentProxy(): Proxy? {
+        val raw = listOf("HTTPS_PROXY", "https_proxy", "ALL_PROXY", "all_proxy")
+            .firstNotNullOfOrNull { System.getenv(it)?.takeIf { value -> value.isNotBlank() } }
+            ?: return null
+        return try {
+            val uri = if (raw.contains("://")) URI(raw) else URI("http://$raw")
+            val host = uri.host ?: return null
+            val port = if (uri.port > 0) uri.port else 8080
+            Proxy(Proxy.Type.HTTP, InetSocketAddress(host, port))
+        } catch (_: Exception) { null }
     }
 
     private fun describe(error: Throwable): String = when (error) {
