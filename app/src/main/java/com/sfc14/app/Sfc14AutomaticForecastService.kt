@@ -109,7 +109,9 @@ object Sfc14AutomaticForecastService {
         val teams = OpenLigaDbSource.fetchAvailableTeams(league.shortcut, league.season)
         val home = OpenLigaDbSource.resolveExactTeam(teams, homeAlias)?.name ?: homeAlias
         val away = OpenLigaDbSource.resolveExactTeam(teams, awayAlias)?.name ?: awayAlias
-        if (allMatches.none { it.homeTeam.equals(home, true) || it.awayTeam.equals(home, true) }) return null
+        val homeExists = allMatches.any { it.homeTeam.equals(home, true) || it.awayTeam.equals(home, true) }
+        val awayExists = allMatches.any { it.homeTeam.equals(away, true) || it.awayTeam.equals(away, true) }
+        if (!homeExists || !awayExists) return null
         OpenLigaHistory(allMatches, home, away)
     }.getOrNull()
 
@@ -164,18 +166,20 @@ object Sfc14AutomaticForecastService {
                         )
                     }
                 } else emptyList()
-                val openLigaResolved = if (csvMatches.isEmpty()) {
+                val csvScheduled = if (csvMatches.isNotEmpty()) {
+                    resolveScheduledFixture(csvMatches, homeAlias, awayAlias, fixture.matchDate)
+                } else null
+                val openLigaResolved = if (csvScheduled == null) {
                     loadOpenLigaHistory(
                         wantedLeague, homeAlias, awayAlias, openLigaLeagues,
                         openLigaRows
                     )
                 } else null
-                val matches = if (csvMatches.isNotEmpty()) csvMatches else openLigaResolved?.matches.orEmpty()
+                val matches = openLigaResolved?.matches ?: csvMatches
                 val homeName = openLigaResolved?.homeName ?: homeAlias
                 val awayName = openLigaResolved?.awayName ?: awayAlias
-                val scheduled = resolveScheduledFixture(
-                    matches, homeName, awayName, fixture.matchDate
-                )
+                val scheduled = if (openLigaResolved == null) csvScheduled else
+                    resolveScheduledFixture(matches, homeName, awayName, fixture.matchDate)
                 val cutoff = scheduled?.dateTime ?: safeCutoff(fixture.matchDate)
                 if (cutoff == null) {
                     val fallback = marketOnly(fixture)
