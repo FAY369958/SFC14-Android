@@ -32,7 +32,11 @@ object SportteryOfficialHistorySource {
         val output = mutableListOf<OfficialHistoricalMatch>()
         for (page in 1..pageCount) {
             val cache = File(cacheDirectory, "sporttery_history_page_$page.json")
-            val body = try {
+            val freshCache = cache.takeIf {
+                it.isFile && it.length() > 0L &&
+                    System.currentTimeMillis() - it.lastModified() < 30 * 60 * 1000L
+            }
+            val body = freshCache?.readText(Charsets.UTF_8) ?: try {
                 request("$BASE?gameNo=90&provinceId=0&pageSize=$pageSize&isVerify=1&pageNo=$page")
                     .also { save(cache, it) }
             } catch (error: Exception) {
