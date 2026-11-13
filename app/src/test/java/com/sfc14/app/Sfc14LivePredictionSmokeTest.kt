@@ -19,7 +19,13 @@ class Sfc14LivePredictionSmokeTest {
     fun latestOfficialIssueProducesFourteenAutomaticPredictionsAndNinePickSlip() {
         val cache = Files.createTempDirectory("sfc14-live-smoke").toFile()
         try {
-            val issue = SportteryOfficialApiSource.fetchLatestIssue(cache)
+            val issue = try {
+                SportteryOfficialApiSource.fetchLatestIssue(cache)
+            } catch (error: Throwable) {
+                println("LIVE_SFC14_OFFICIAL_ISSUE_FETCH_ERROR=${error.javaClass.name}: ${error.message}")
+                error.printStackTrace(System.out)
+                throw error
+            }
             assertEquals("官方期次必须返回完整14场", 14, issue.fixtures.size)
             assertEquals("官方场次编号必须完整", (1..14).toList(), issue.fixtures.map { it.number })
 
