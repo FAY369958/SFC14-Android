@@ -157,9 +157,20 @@ class MainActivity : Activity() {
                 setPadding(8, 16, 8, 8)
             })
             result.fixtures.forEach { item ->
+                val probabilities = item.forecast
+                val probabilityText = if (probabilities == null) "" else
+                    "\\n主胜 " + percent(probabilities.homeWin) +
+                        "   平局 " + percent(probabilities.draw) +
+                        "   客胜 " + percent(probabilities.awayWin) +
+                        "\\n单选：" + when (probabilities.bestPick) {
+                            "3" -> "主胜"
+                            "1" -> "平局"
+                            else -> "客胜"
+                        }
                 forecastBox.addView(TextView(this).apply {
                     text = item.fixture.number.toString() + ". " +
-                        item.fixture.homeTeam + " - " + item.fixture.awayTeam + "\n" + item.detail
+                        item.fixture.homeTeam + " - " + item.fixture.awayTeam +
+                        "\\n" + item.detail + probabilityText
                     textSize = 13f
                     setPadding(8, 8, 8, 8)
                 })
