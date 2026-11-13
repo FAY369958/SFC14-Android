@@ -194,8 +194,19 @@ object Sfc14AutomaticForecastService {
                         it.league.equals(wantedLeague, ignoreCase = true) }
                     .filter { it.kickoff != null && it.homeGoals != null && it.awayGoals != null }
                     .map { row ->
-                        val hName = VerifiedTeamAliases.providerName(row.homeTeam, VerifiedTeamAliases.bundled)
-                        val aName = VerifiedTeamAliases.providerName(row.awayTeam, VerifiedTeamAliases.bundled)
+                        fun resolvedHistoricalName(raw: String): String {
+                            val alias = VerifiedTeamAliases.providerName(raw, VerifiedTeamAliases.bundled)
+                            val normalized = raw.trim().lowercase()
+                            return when {
+                                normalized == fixture.homeTeam.trim().lowercase() ||
+                                    alias.equals(homeAlias, ignoreCase = true) -> homeName
+                                normalized == fixture.awayTeam.trim().lowercase() ||
+                                    alias.equals(awayAlias, ignoreCase = true) -> awayName
+                                else -> alias
+                            }
+                        }
+                        val hName = resolvedHistoricalName(row.homeTeam)
+                        val aName = resolvedHistoricalName(row.awayTeam)
                         OpenLigaMatch(
                             matchId = "${row.issue}_${row.matchNumber}".hashCode(),
                             dateTime = row.kickoff,
