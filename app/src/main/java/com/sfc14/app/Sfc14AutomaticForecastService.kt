@@ -327,7 +327,7 @@ object Sfc14AutomaticForecastService {
             issue = issue.issue,
             fixtures = completedResults.sortedBy { it.fixture.number },
             selection = selection,
-            dataSource = "中国竞彩网官方赛程/赔率/历史赛果 + OpenLigaDB + Open-Matchday免费历史赛果"
+            dataSource = "已接入数据源（按场次覆盖情况选用）：中国竞彩网官方赛程/赔率/历史赛果 + OpenLigaDB + Open-Matchday免费历史赛果"
         )
     }
 }
