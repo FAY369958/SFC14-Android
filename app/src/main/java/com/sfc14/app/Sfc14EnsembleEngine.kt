@@ -281,12 +281,15 @@ object Sfc14EnsembleEngine {
         val lastUpdated = mutableMapOf<String, java.time.Instant>()
         val homeKey = homeTeam.trim().lowercase()
         val awayKey = awayTeam.trim().lowercase()
+        val cutoffInstant = MatchTime.parseInstant(cutoff) ?: return null
         val ordered = matches.asSequence()
             .filter { it.finished && it.homeGoals != null && it.awayGoals != null }
-            .filter { MatchTime.isStrictlyBefore(it.dateTime, cutoff) }
-            .sortedBy { MatchTime.parseInstant(it.dateTime) }
-        for (m in ordered) {
-            val matchInstant = MatchTime.parseInstant(m.dateTime) ?: continue
+            .mapNotNull { match ->
+                MatchTime.parseExplicitInstant(match.dateTime)?.let { instant -> match to instant }
+            }
+            .filter { (_, instant) -> instant.isBefore(cutoffInstant) }
+            .sortedBy { it.second }
+        for ((m, matchInstant) in ordered) {
             val h = m.homeTeam.trim().lowercase()
             val a = m.awayTeam.trim().lowercase()
             if (h.isBlank() || a.isBlank()) continue

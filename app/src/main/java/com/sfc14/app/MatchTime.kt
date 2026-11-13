@@ -37,6 +37,14 @@ object MatchTime {
         return sourceDate.isBefore(cutoffDate.minusDays(1))
     }
 
+    /** Parse only timestamps whose provider explicitly supplied a timezone. */
+    fun parseExplicitInstant(value: String?): Instant? {
+        val raw = value?.trim().orEmpty()
+        val explicit = raw.endsWith("Z", true) ||
+            Regex("[+-]\\d{2}:?\\d{2}$").containsMatchIn(raw)
+        return if (explicit) parseInstant(raw) else null
+    }
+
     fun parseInstant(value: String?): Instant? {
         val raw = value?.trim().orEmpty()
         if (raw.isBlank() || raw == "null") return null
