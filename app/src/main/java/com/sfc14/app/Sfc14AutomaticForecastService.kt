@@ -175,16 +175,6 @@ object Sfc14AutomaticForecastService {
                 val matches = if (csvMatches.isNotEmpty()) csvMatches else openLigaResolved?.matches.orEmpty()
                 val homeName = openLigaResolved?.homeName ?: homeAlias
                 val awayName = openLigaResolved?.awayName ?: awayAlias
-                if (matches.isEmpty()) {
-                    val fallback = marketOnly(fixture)
-                    if (fallback != null) forecastsByNumber[fixture.number] = fallback
-                    results += AutomaticFixtureResult(
-                        fixture, fallback,
-                        if (fallback != null) "免费历史赛事源未覆盖，采用官方胜平负赔率去水基线"
-                        else "免费历史数据源未覆盖该联赛，且官方赔率尚不完整"
-                    )
-                    return@forEach
-                }
                 val scheduled = resolveScheduledFixture(
                     matches, homeName, awayName, fixture.matchDate
                 )
@@ -296,7 +286,7 @@ object Sfc14AutomaticForecastService {
             issue = issue.issue,
             fixtures = completedResults.sortedBy { it.fixture.number },
             selection = selection,
-            dataSource = "中国竞彩网官方赛程/赔率 + Open-Matchday免费历史赛果"
+            dataSource = "中国竞彩网官方赛程/赔率/历史赛果 + OpenLigaDB + Open-Matchday免费历史赛果"
         )
     }
 }
