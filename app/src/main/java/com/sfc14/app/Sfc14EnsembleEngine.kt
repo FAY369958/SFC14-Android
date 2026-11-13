@@ -276,19 +276,27 @@ object Sfc14EnsembleEngine {
         awayTeam: String
     ): Double? {
         val ratings = mutableMapOf<String, Double>()
+        val lastUpdated = mutableMapOf<String, java.time.Instant>()
         val homeKey = homeTeam.trim().lowercase()
         val awayKey = awayTeam.trim().lowercase()
-        val cutoffInstant = MatchTime.parseInstant(cutoff) ?: return null
         val ordered = matches.asSequence()
             .filter { it.finished && it.homeGoals != null && it.awayGoals != null }
             .filter { MatchTime.isStrictlyBefore(it.dateTime, cutoff) }
             .sortedBy { MatchTime.parseInstant(it.dateTime) }
         for (m in ordered) {
+            val matchInstant = MatchTime.parseInstant(m.dateTime) ?: continue
             val h = m.homeTeam.trim().lowercase()
             val a = m.awayTeam.trim().lowercase()
             if (h.isBlank() || a.isBlank()) continue
-            val rh = ratings[h] ?: 1500.0
-            val ra = ratings[a] ?: 1500.0
+            fun decayedRating(team: String): Double {
+                val previous = ratings[team] ?: 1500.0
+                val last = lastUpdated[team] ?: return previous
+                val days = java.time.Duration.between(last, matchInstant).toDays().coerceAtLeast(0)
+                val retention = exp(-days / 730.0)
+                return 1500.0 + (previous - 1500.0) * retention
+            }
+            val rh = decayedRating(h)
+            val ra = decayedRating(a)
             val expected = 1.0 / (1.0 + Math.pow(10.0, -((rh + 55.0 - ra) / 400.0)))
             val actual = when {
                 m.homeGoals!! > m.awayGoals!! -> 1.0
@@ -299,6 +307,8 @@ object Sfc14EnsembleEngine {
             val change = 20.0 * margin * (actual - expected)
             ratings[h] = rh + change
             ratings[a] = ra - change
+            lastUpdated[h] = matchInstant
+            lastUpdated[a] = matchInstant
         }
         val rh = ratings[homeKey] ?: return null
         val ra = ratings[awayKey] ?: return null
