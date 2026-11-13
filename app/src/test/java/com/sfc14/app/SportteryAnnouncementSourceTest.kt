@@ -82,4 +82,14 @@ class SportteryAnnouncementSourceTest {
         assertEquals(null, SportteryAnnouncementSource.extractOfficialDateTime("2026-13-45 25:99"))
     }
 
+    
+    @Test
+    fun parsesIssueNumberWhenChinesePrefixIsMissing() {
+        val rows = (1..14).joinToString("") { row(it, "主队$it", "客队$it") }
+        val html = "<h2>足球彩票胜负游戏（14场和任选9场）26165期</h2>" +
+            "<table><tr><td>26165期</td></tr>$rows</table>"
+        val issue = SportteryAnnouncementSource.parse(html, "26165")
+        assertEquals(14, issue.fixtures.size)
+        assertEquals("主队1", issue.fixtures.first().homeTeam)
+    }
 }
