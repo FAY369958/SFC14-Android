@@ -14,6 +14,15 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+      - name: Audit uploaded datasource archive
+        run: |
+          python3 tools/audit_datasource_zip.py
+      - name: Upload datasource audit
+        uses: actions/upload-artifact@v4
+        with:
+          name: SFC14-datasource-audit
+          path: build/datasource-audit/report.txt
+          if-no-files-found: error
       - name: Set up JDK 17
         uses: actions/setup-java@v4
         with:
