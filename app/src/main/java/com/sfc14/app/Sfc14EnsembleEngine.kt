@@ -15,7 +15,7 @@ typealias Sfc14ModelProbabilities = Map<String, Triple<Double, Double, Double>>
  * forecasts whose outcomes are already known.
  */
 object Sfc14EnsembleEngine {
-    const val MODEL_VERSION = "2026.11.ensemble.11"
+    const val MODEL_VERSION = "2026.11.ensemble.12"
     private const val MAX_GOALS = 10
 
     fun componentProbabilities(
@@ -41,12 +41,14 @@ object Sfc14EnsembleEngine {
                 poisson.expectedHomeGoals, poisson.expectedAwayGoals, 0.0, dixonColesRho
             )
         }
-        val shared = estimateSharedGoalComponent(
-            eligibleLeagueMatches, poisson.expectedHomeGoals, poisson.expectedAwayGoals
-        )
-        components["bivariate_poisson"] = scoreMatrix(
-            poisson.expectedHomeGoals, poisson.expectedAwayGoals, shared, 0.0
-        )
+        if (eligibleLeagueMatches.size >= 30) {
+            val shared = estimateSharedGoalComponent(
+                eligibleLeagueMatches, poisson.expectedHomeGoals, poisson.expectedAwayGoals
+            )
+            components["bivariate_poisson"] = scoreMatrix(
+                poisson.expectedHomeGoals, poisson.expectedAwayGoals, shared, 0.0
+            )
+        }
         // Skellam is retained as a mathematical diagnostic utility below,
         // but is not assigned a second ensemble vote: for independent Poisson
         // goal counts its 1X2 probabilities are the same distribution as the
@@ -176,7 +178,7 @@ object Sfc14EnsembleEngine {
         expectedHome: Double,
         expectedAway: Double
     ): Double {
-        if (matches.size < 30) return min(expectedHome, expectedAway) * 0.04
+        require(matches.size >= 30)
         val homeValues = matches.map { it.homeGoals!!.toDouble() }
         val awayValues = matches.map { it.awayGoals!!.toDouble() }
         val homeMean = homeValues.average()
