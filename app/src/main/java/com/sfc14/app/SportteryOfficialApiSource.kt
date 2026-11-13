@@ -210,7 +210,10 @@ object SportteryOfficialApiSource {
                 if (normalized.length >= 16) return normalized
             }
         }
-        val date = listOf("matchDate", "gameDate", "startDate", "date")
+        // The original working SFC14 adapter reads the official startTime
+        // field directly. In many live issue responses it contains only
+        // yyyy-MM-dd; preserve that date instead of silently discarding it.
+        val date = listOf("matchDate", "gameDate", "startDate", "date", "startTime")
             .firstNotNullOfOrNull { key -> item.optString(key).trim().takeIf { it.isNotBlank() && it != "null" } }
         val time = listOf("matchTime", "gameTime", "startTimeStr", "kickoff")
             .firstNotNullOfOrNull { key -> item.optString(key).trim().takeIf { it.isNotBlank() && it != "null" } }
