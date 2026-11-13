@@ -175,6 +175,7 @@ class MainActivity : Activity() {
                     setPadding(8, 8, 8, 8)
                 })
             }
+            renderBacktestSummary(result.backtest)
             return
         }
         val isNine = modeSpinner.selectedItemPosition == 1
@@ -209,6 +210,24 @@ class MainActivity : Activity() {
         forecastBox.addView(TextView(this).apply {
             text = "数据来源：" + result.dataSource +
                 "\n模型为统计估计，不保证中奖；所有场次均为单选。"
+            textSize = 12f
+            setPadding(8, 12, 8, 16)
+        })
+    }
+
+    private fun renderBacktestSummary(backtest: Sfc14BacktestResult?) {
+        val summary = if (backtest == null) {
+            "滚动盲测：暂无完整的赛前冻结预测与已公布赛果，暂不显示准确率。"
+        } else {
+            "滚动盲测（仅统计本机保存的赛前冻结预测）" +
+                "\\n完整期数：${backtest.rounds}" +
+                "\\n14场平均命中：${String.format(java.util.Locale.US, "%.2f", backtest.averageHitsPer14Round)} / 14" +
+                "\\n14场全中：${backtest.exact14Rounds}期" +
+                "\\n任九全中：${backtest.exact9Rounds}期" +
+                "\\n总命中：${backtest.total14MatchHits} / ${backtest.totalMatches}"
+        }
+        forecastBox.addView(TextView(this).apply {
+            text = summary
             textSize = 12f
             setPadding(8, 12, 8, 16)
         })

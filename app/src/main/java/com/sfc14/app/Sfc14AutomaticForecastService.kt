@@ -12,7 +12,8 @@ data class AutomaticSfc14Result(
     val issue: String,
     val fixtures: List<AutomaticFixtureResult>,
     val selection: Sfc14Selection?,
-    val dataSource: String
+    val dataSource: String,
+    val backtest: Sfc14BacktestResult? = null
 ) {
     val ready: Boolean get() = selection != null
 }
@@ -423,7 +424,8 @@ object Sfc14AutomaticForecastService {
             issue = issue.issue,
             fixtures = completedResults.sortedBy { it.fixture.number },
             selection = selection,
-            dataSource = "已接入数据源（按场次覆盖情况选用）：中国竞彩网官方赛程/赔率/历史赛果 + OpenLigaDB + Open-Matchday免费历史赛果"
+            dataSource = "已接入数据源（按场次覆盖情况选用）：中国竞彩网官方赛程/赔率/历史赛果 + OpenLigaDB + Open-Matchday免费历史赛果",
+            backtest = ForecastSnapshotStore.evaluateFrozenRounds(snapshotFile)
         )
     }
 }
