@@ -93,13 +93,12 @@ object ForecastSnapshotStore {
         if (!captured.isBefore(kickoff)) return
         val root = read(file)
         val matchNumber = fixture.number
-        // One immutable first forecast per issue/match; do not overwrite it later.
-        val exists = (0 until root.length()).any { index ->
-            val item = root.optJSONObject(index) ?: return@any false
+        // Keep the latest available pre-kickoff forecast for this fixture.
+        val existingIndex = (0 until root.length()).firstOrNull { index ->
+            val item = root.optJSONObject(index) ?: return@firstOrNull false
             item.optString("issue") == issue && item.optInt("matchNumber", -1) == matchNumber
         }
-        if (exists) return
-        root.put(JSONObject().apply {
+        val record = JSONObject().apply {
             put("issue", issue)
             put("modelVersion", Sfc14EnsembleEngine.MODEL_VERSION)
             put("matchNumber", matchNumber)
@@ -118,7 +117,8 @@ object ForecastSnapshotStore {
                 }
             })
             put("actual", JSONObject.NULL)
-        })
+        }
+        if (existingIndex != null) root.put(existingIndex, record) else root.put(record)
         while (root.length() > 20_000) root.remove(0)
         write(file, root)
     }
