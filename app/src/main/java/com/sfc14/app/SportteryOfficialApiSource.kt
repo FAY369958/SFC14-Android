@@ -111,7 +111,7 @@ object SportteryOfficialApiSource {
                         "接口返回错误：${root.optString("errorMsg", errorCode.ifBlank { "未知错误" })}"
                     }
                     val value = root.optJSONObject("value") ?: error("响应缺少value字段")
-                    val groups = value.optJSONArray("matchInfoList") ?: error("响应缺少matchInfoList字段")
+                    val groups = value.optJSONArray("matchInfoList") ?: value.optJSONArray("matchList") ?: error("响应缺少matchInfoList/matchList字段")
                     val candidate = buildList {
                         for (i in 0 until groups.length()) {
                             val group = groups.optJSONObject(i) ?: continue
@@ -120,7 +120,7 @@ object SportteryOfficialApiSource {
                                 val item = sub.optJSONObject(j) ?: continue
                                 val home = item.optString("homeTeamAllName").trim()
                                 val away = item.optString("awayTeamAllName").trim()
-                                val date = item.optString("matchDate").trim()
+                                val date = item.optString("matchDate").trim().ifBlank { group.optString("matchDate").trim() }
                                 val time = item.optString("matchTime").trim()
                                 val kickoff = officialScheduleKickoff(date, time) ?: continue
                                 if (home.isNotBlank() && away.isNotBlank()) add(Triple(home, away, kickoff))
