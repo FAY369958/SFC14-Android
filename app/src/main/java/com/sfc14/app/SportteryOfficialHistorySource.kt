@@ -132,11 +132,11 @@ object SportteryOfficialHistorySource {
 
     private fun request(address: String): String {
         var lastError: Exception? = null
-        repeat(3) { attempt ->
+        repeat(2) { attempt ->
             val connection = (URL(address).openConnection() as HttpURLConnection).apply {
                 requestMethod = "GET"
-                connectTimeout = 12000
-                readTimeout = 20000
+                connectTimeout = 8000
+                readTimeout = 12000
                 instanceFollowRedirects = true
                 // Match the original working SFC14 HttpUrlFetcher transport.
                 setRequestProperty("User-Agent", "SFC14/0.9.0 (Android)")
@@ -154,7 +154,7 @@ object SportteryOfficialHistorySource {
                 Thread.sleep(maxOf(500L shl attempt, retryAfter * 1000L))
             } catch (error: java.io.IOException) {
                 lastError = error
-                if (attempt == 2) throw error
+                if (attempt == 1) throw error
                 Thread.sleep(500L shl attempt)
             } finally {
                 connection.disconnect()
