@@ -145,15 +145,28 @@ object SportteryAnnouncementSource {
             try {
                 val html = getMirrorHtml(articleUrl)
                 val text = Jsoup.parse(html).text()
-                val issue = Regex("胜负游戏\\s*[（(]\\s*14场").findAll(text)
-                    .mapNotNull { match ->
-                        Regex("第\\s*(\\d{5})\\s*期").find(text.substring(match.range.first))
-                            ?.groupValues?.get(1)
-                    }.firstOrNull()
-                    ?: Regex("第\\s*(\\d{5})\\s*期").find(text)?.groupValues?.get(1)
-                    ?: error("转载通知未包含有效的14场期号")
-                val parsed = parse(html, issue, articleUrl)
-                cacheIssue(cacheDirectory, issue, articleUrl, html)
+                // Weekly notices contain multiple game types and issue numbers.
+                // Validate every issue against the strict 14-fixture parser rather
+                // than relying on one fragile heading phrase.
+                val issues = Regex("第\\s*(\\d{5})\\s*期")
+                    .findAll(text)
+                    .map { it.groupValues[1] }
+                    .distinct()
+                    .sortedDescending()
+                var parsedIssue: OfficialSfcIssue? = null
+                var parseError: Exception? = null
+                for (issue in issues) {
+                    try {
+                        parsedIssue = parse(html, issue, articleUrl)
+                        break
+                    } catch (error: Exception) {
+                        parseError = error
+                    }
+                }
+                val parsed = parsedIssue ?: throw IllegalStateException(
+                    "转载通知含期号${issues.joinToString(",")}，但没有任何一期通过完整14场校验；${parseError?.message ?: "无有效期号"}"
+                )
+                cacheIssue(cacheDirectory, parsed.issue, articleUrl, html)
                 return parsed
             } catch (error: Exception) {
                 lastError = error
