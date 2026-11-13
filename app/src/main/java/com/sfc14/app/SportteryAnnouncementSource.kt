@@ -120,10 +120,16 @@ object SportteryAnnouncementSource {
                         a.parent()?.parent()?.text().orEmpty(), a.outerHtml()
                     ).joinToString(" ").replace(Regex("\\s+"), " ").trim()
                     val href = normalizeMirrorUrl(a.absUrl("href"))
-                    if (title.contains("足球彩票") &&
-                        (title.contains("场次安排") || title.contains("竞猜场次")) &&
-                        isMirrorUrl(href)
-                    ) candidates += href
+                    val looksLikeNotice = title.contains("足球彩票") &&
+                        (title.contains("场次安排") || title.contains("竞猜场次"))
+                    // Some mirror skins render the headline outside the anchor
+                    // or omit its text entirely. Include dated CMS article links
+                    // as candidates too; the strict issue + 14-row parser below
+                    // is the authority and rejects unrelated articles.
+                    val isDatedArticle = href.matches(
+                        Regex("https://(www\\\\.)?wztc\\\\.cn/system/20\\\\d{2}/\\\\d{2}/\\\\d{2}/\\\\d+\\\\.shtml")
+                    )
+                    if ((looksLikeNotice || isDatedArticle) && isMirrorUrl(href)) candidates += href
                 }
             } catch (error: Exception) {
                 diagnostics += "$indexUrl error=${error.message}"
