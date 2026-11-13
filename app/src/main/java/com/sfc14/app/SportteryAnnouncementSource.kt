@@ -104,7 +104,7 @@ object SportteryAnnouncementSource {
             "https://www.wztc.cn/zczq/index.shtml",
             "https://www.wztc.cn/"
         )
-        val candidates = linkedSetOf<String>()
+        val candidates = linkedMapOf<String, Int>()
         val diagnostics = mutableListOf<String>()
         for (indexUrl in indexPages) {
             try {
@@ -129,18 +129,31 @@ object SportteryAnnouncementSource {
                     val isDatedArticle = href.matches(
                         Regex("https://(www\\.)?wztc\\.cn/system/20\\d{2}/\\d{2}/\\d{2}/\\d+\\.shtml")
                     )
-                    if ((looksLikeNotice || isDatedArticle) && isMirrorUrl(href)) candidates += href
+                    if ((looksLikeNotice || isDatedArticle) && isMirrorUrl(href)) {
+                        // Prefer explicitly named SFC14 notices, then the newest
+                        // dated CMS article. The old insertion-order take(12)
+                        // could fill the list with unrelated older articles and
+                        // never even try the current weekly schedule notice.
+                        val priority = if (looksLikeNotice) 100 else 0
+                        candidates[href] = maxOf(candidates[href] ?: Int.MIN_VALUE, priority)
+                    }
                 }
             } catch (error: Exception) {
                 diagnostics += "$indexUrl error=${error.message}"
             }
         }
-        val candidateList = candidates.toList().take(12)
+        val candidateList = candidates.keys.sortedWith(
+            compareByDescending<String> { candidates[it] ?: 0 }
+                .thenByDescending { url ->
+                    Regex("/(20\\d{2}/\\d{2}/\\d{2})/").find(url)?.groupValues?.get(1).orEmpty()
+                }
+        ).take(30)
         require(candidateList.isNotEmpty()) {
             "体彩转载列表未识别到赛程通知；" + diagnostics.joinToString("；")
         }
 
         var lastError: Exception? = null
+        val candidateFailures = mutableListOf<String>()
         for (articleUrl in candidateList) {
             try {
                 val html = getMirrorHtml(articleUrl)
@@ -164,16 +177,17 @@ object SportteryAnnouncementSource {
                     }
                 }
                 val parsed = parsedIssue ?: throw IllegalStateException(
-                    "转载通知含期号${issues.joinToString(",")}，但没有任何一期通过完整14场校验；${parseError?.message ?: "无有效期号"}"
+                    "转载文章未通过14场校验：期号识别=[${issues.joinToString(",")}]；${parseError?.message ?: "页面正文未识别到5位期号"}"
                 )
                 cacheIssue(cacheDirectory, parsed.issue, articleUrl, html)
                 return parsed
             } catch (error: Exception) {
                 lastError = error
+                candidateFailures += "${articleUrl}: ${error.message}"
             }
         }
         throw IllegalStateException(
-            "体彩省级转载页面未解析出完整14场：${lastError?.message ?: "未知原因"}"
+            "体彩省级转载页面未解析出完整14场；已尝试${candidateList.size}篇文章。最后错误：${lastError?.message ?: "未知原因"}；候选诊断：${candidateFailures.takeLast(5).joinToString(" || ")}"
         )
     }
 
