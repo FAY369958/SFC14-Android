@@ -160,7 +160,7 @@ class MainActivity : Activity() {
             notes += "训练 $trainedCount 场"
             notes += "有赔率 $oddsCount/14"
             if (enrich.attempted > 0) notes += enrich.message
-            notes += "稳胆>=60%:$strong场 风险<45%:$weak场"
+            notes += "稳胆>=60%:${strong}场 风险<45%:${weak}场"
             notes += "仅统计研究，勿作中奖承诺"
             runOnUiThread {
                 render(preds, oddsCount, issue)
