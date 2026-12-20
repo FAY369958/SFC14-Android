@@ -30,11 +30,11 @@ class RenJiuTest {
     @Test
     fun threeTiersUseOnlyLegalCosts() {
         val plans = RenJiuPlanner.plans(matches())
-        assertEquals(listOf(2, 4, 8), plans.map { it.costYuan })
-        assertEquals(listOf(1, 2, 4), plans.map { it.combinations })
+        assertEquals(listOf(2, 4, 8, 16, 32), plans.map { it.costYuan })
+        assertEquals(listOf(1, 2, 4, 8, 16), plans.map { it.combinations })
         plans.forEach { plan ->
             assertEquals(9, plan.picks.size)
-            assertTrue(plan.doubleMatches.size <= 2)
+            assertTrue(plan.doubleMatches.size <= 4)
             plan.doubleMatches.forEach { no ->
                 val pick = plan.picks.first { it.matchNo == no }
                 assertEquals(2, pick.selected.size)

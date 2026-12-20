@@ -139,7 +139,9 @@ class SportteryAdapterTest {
     @Test
     fun parseRawMatchesHandlesRealApiPayload() {
         // Use ACTUAL API response saved to file
-        val realJson = java.io.File("/tmp/sfc_api.json").readText()
+        val f = java.io.File("/tmp/sfc_api.json")
+        org.junit.Assume.assumeTrue("local fixture /tmp/sfc_api.json not present", f.exists())
+        val realJson = f.readText()
 
         // DEBUG: Walk through parseRawMatches manually
         val root = MiniJson.parse(realJson).asObject()!!
@@ -178,7 +180,9 @@ class SportteryAdapterTest {
 
     @Test
     fun miniJsonParsesRealApiChinese() {
-        val realJson = java.io.File("/tmp/sfc_api.json").readText()
+        val f = java.io.File("/tmp/sfc_api.json")
+        org.junit.Assume.assumeTrue("local fixture /tmp/sfc_api.json not present", f.exists())
+        val realJson = f.readText()
         val root = try {
             MiniJson.parse(realJson).asObject()
         } catch (e: Exception) {
