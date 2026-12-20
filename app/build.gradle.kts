@@ -11,8 +11,8 @@ android {
         applicationId = "com.openai.sfc14"
         minSdk = 23
         targetSdk = 35
-        versionCode = 29
-        versionName = "0.9.22-alpha"
+        versionCode = 30
+        versionName = "0.9.23-alpha"
     }
 
     compileOptions {
