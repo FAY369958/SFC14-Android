@@ -1,11 +1,10 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <uses-permission android:name="android.permission.INTERNET" />
-    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
-
     <application
-        android:theme="@android:style/Theme.Material.Light.NoActionBar"
-        android:label="SFC14 胜负彩研究台"
-        android:usesCleartextTraffic="false">
+        android:allowBackup="true"
+        android:label="胜负彩14场"
+        android:supportsRtl="true"
+        android:theme="@android:style/Theme.Material.Light.NoActionBar">
         <activity
             android:name=".MainActivity"
             android:exported="true">
